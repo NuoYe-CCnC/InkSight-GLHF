@@ -25,6 +25,8 @@ from . import desktop_service, state_store
 from . import codex_announcement_analysis as analysis_pipeline
 from . import codex_banked_rules, automation_schedule
 from . import codex_announcement_view as view
+from . import codex_public_events as public_events, codex_event_followup as followup
+from . import codex_reset_observations as observations
 from .codex_announcement_network import failure_reason, summary
 
 STATE_FILE = state_store.state_path("codex_announcements.json")
@@ -108,16 +110,15 @@ def _retirements(state, revisions, now, cfg):
     return sorted(rows.values(),key=lambda row:row['published_at'])[-MAX_POSTS*2:]
 
 
-def _events(state, cfg, now, context):
-    if not context.get("account_present"):
-        return {}, [{"reason": "current_account_unknown"}]
+def _revisions(state, cfg, now, context):
     posts = [p for p in (state.get("posts") or {}).values()
              if isinstance(p, dict) and parser.finite(p.get("published_at"))
              and 0 <= now - p["published_at"] <= max(14,cfg["max_post_age_days"]) * 86400
-             and p.get("author")==cfg["target_handle"].lower() and p.get("author_id")==cfg["target_user_id"]]
+             and (public_events.trusted(p,cfg) or cfg.get('official_changelog_enabled') and p.get('source_type')=='official_changelog' and p.get('verified_origin')=='https://learn.chatgpt.com/docs/changelog')]
     revisions, rejected = parser.parse_posts(posts, now=now,
         max_horizon_seconds=cfg["max_forecast_days"] * 86400, series_records=state.get("series_records"))
-    revisions.extend(r for r in analysis_pipeline.snapshot().get('revisions',[]) if analysis_pipeline.current_revision(r,state.get('posts') or {},cfg))
+    deterministic={r['post_id'] for r in revisions if r.get('event_schema')==3}
+    revisions.extend(r for r in analysis_pipeline.snapshot().get('revisions',[]) if r['post_id'] not in deterministic and analysis_pipeline.current_revision(r,state.get('posts') or {},cfg))
     revisions.extend(codex_banked_rules.revisions(posts,now,state.get('series_records') or []))
     revisions.extend(_retirements(state,revisions,now,cfg))
     # An explicit tombstone or unavailable active source cannot revive from a
@@ -128,29 +129,45 @@ def _events(state, cfg, now, context):
             row["status"] = "unavailable"
         if row.get("status") == "pending" and row['plans'] and "all" not in row["plans"] and context.get("plan") not in row["plans"]:
             rejected.append({"post_id": row["post_id"], "reason": "current_plan_unknown" if not context.get("plan") else "plan_not_applicable"})
-    return parser.select_events(revisions, now=now, plan=context.get("plan")), rejected
+    return revisions,rejected
+
+
+def _prepare_followups(state,revisions,cfg,now):
+    local=[dict(row,personal_received=bool(row.get('kind')=='reset_grant' and observations.user_confirmed(row))) for row in revisions]
+    followup.prepare(state,local,cfg,now)
+
+
+def _events(state,cfg,now,context):
+    revisions,rejected=_revisions(state,cfg,now,context)
+    return parser.select_events(revisions,now=now,plan=context.get('plan')),rejected
 
 
 def _snapshot(state, cfg, now, context, *, show_reset=True):
+    context=dict(context,plan=None,plan_valid_until=None) if not context.get("account_present") else context
     events,rejected=_events(state,cfg,now,context)
     result=dict(schema_version=2,enabled=True,quota_reset=None,reset_grant=None,reset_unspecified=None,
                 selected_event=None,canonical_source_url=None,target_author=cfg['target_handle'].lower(),capabilities=['exact','date_range','unknown','canonical_source_v1'])
     for kind,row in events.items():
+        if kind=='reset_grant' and observations.user_confirmed(row):continue
         valid_until=row['expires_at']
-        if row['plans'] and 'all' not in row['plans']:
+        if row['plans'] and 'all' not in row['plans'] and context.get('plan'):
             if not parser.finite(context.get('plan_valid_until')):continue
             valid_until=min(valid_until,context['plan_valid_until'])
         if valid_until<=now:continue
-        keys=('kind','status','target_at','expires_at','post_id','published_at','source_url','source_author','confidence',
+        keys=('kind','status','target_at','expires_at','post_id','published_at','source_url','source_author','confidence','delivery_state','source_type','event_schema',
               'event_id','revision','time_type','range_start_at','range_end_at','display_date','time_relation','source_time_zone','time_basis','plan_scope','grant_count','stages','related_post_ids','related_event_ids','event_phase')
         event={k:row.get(k) for k in keys}
-        event.update(valid_until=valid_until,expiry_origin_at=row.get('expiry_origin_at',row['original_published_at']),
-                     canonical_source_url=parser.canonical_source_url(row['source_url'],cfg['target_handle'],row['post_id']),
-                     field_sources={key:(f"https://x.com/{cfg['target_handle']}/status/{value['post_id']}" if isinstance(value,dict) and value.get('post_id') in (state.get('posts') or {}) else value) for key,value in row.get('field_sources',{}).items()},evidence_post_ids=row['evidence']['post_ids'])
-        if view.valid_event(event,kind,2,now):result[kind]=event
+        if row.get('event_schema')==3 or cfg.get('authors') is not None:
+            event.update(event_schema=3,delivery_state=row.get('delivery_state') or 'expected',source_type=row.get('source_type') or 'x')
+        event.update(valid_until=valid_until,account_plan_known=bool(context.get("plan")),expiry_origin_at=row.get('expiry_origin_at',row['original_published_at']),
+                     canonical_source_url=row['source_url'] if row.get('source_type')=='official_changelog' else parser.canonical_source_url(row['source_url'],row['source_author'],row['post_id']),
+                     field_sources={key:(f"https://x.com/{row['source_author']}/status/{value['post_id']}" if isinstance(value,dict) and value.get('post_id') in (state.get('posts') or {}) else value) for key,value in row.get('field_sources',{}).items()},evidence_post_ids=row['evidence']['post_ids'])
+        if view.valid_event(event,kind,3 if event.get('event_schema')==3 else 2,now):result[kind]=event
     selected=min((e for k,e in result.items() if k in view.KINDS and e and (show_reset or k!='reset_grant')),
         key=parser.event_sort_key,default=None)
-    result.update(selected_event=selected,canonical_source_url=selected['canonical_source_url'] if selected else None)
+    result.update(selected_event=selected,canonical_source_url=selected['canonical_source_url'] if selected else None,
+                  target_author=selected['source_author'] if selected else cfg['target_handle'].lower())
+    if selected and selected.get('event_schema')==3:result['schema_version']=3
     return result,rejected
 
 
@@ -184,9 +201,12 @@ def diagnostics(*, now=None) -> dict:
         busy=bool(_poll_lock.locked() or state.get('inflight_until',0)>now or state.get('manual_pending'))
         summary_text=('正在查询' if busy else '来源待人工处理' if state.get('auth_blocked') else
                       '简报模型密钥待核对，规则识别继续' if model_status.get('auth_blocked') else
+                      '已抓到原文，分析失败；请查看失败字段' if str(model_status.get('last_result','')).startswith(('analysis_','model_http_','model_invalid')) else
                       '原文已采集，分析待处理' if model_status.get('pending') else
-                      '已确认未来预告' if active.get('selected_event') else
-                      '无有效未来预告' if state.get('last_result')=='current' else '等待查询或重试')
+                      '此账户已确认收到本次机会' if any(now-r.get('public_published_at',0)<86400 for r in observations.confirmations()) and not active.get('selected_event') else
+                      view.display_lines(active['selected_event'])[0]+'；请核对原文' if active.get('selected_event') else
+                      '来源待核，暂不能判断有无新预告' if any(r.get('state')=='pending_verification' for r in state.get('source_statuses',{}).values()) else
+                      '本轮未发现有效公开提醒' if state.get('last_result')=='current' else '等待查询或重试')
         return {"enabled": True, "experimental": True, "provider": "FxEmbed","summary":summary_text,
                 "busy":bool(_poll_lock.locked() or state.get("inflight_until",0)>now or state.get("manual_pending")),
                 "analysis":analysis_pipeline.snapshot(),
@@ -202,7 +222,14 @@ def diagnostics(*, now=None) -> dict:
                 'recent_candidates':_candidate_diagnostics(state,active,now,cfg),
                 'next_query_at':_next_query_time(config,state,cfg,now,context,active),
                 'last_error':state.get('last_error'),'request_trace':state.get('request_trace',[]),
-                'publication':_publication_diagnostics(active),
+                'publication':_publication_diagnostics(active),'account_observation':observations.snapshot(now),
+                'personal_confirmations':observations.confirmations(),
+                'confirmable_events':[r for r in _revisions(state,cfg,now,context)[0] if r.get('kind')=='reset_grant' and r.get('status') in {'pending','expired'} and context.get('account_present') and context.get('plan') and (not r.get('plans') or 'all' in r['plans'] or context['plan'] in r['plans']) and not observations.user_confirmed(r)],
+                'daily_runs':state.get('daily_runs',{}),
+                'retired_originals':state.get('retired_originals',[]),
+                'source_authors':public_events.authors(cfg),'source_statuses':state.get('source_statuses',{}),
+                'event_checks':list(state.get('event_check_plans',{}).values()),
+                'pending_originals':list(state.get('pending_originals',{}).values()),
                 "snapshot": active, "rejections": (state.get("diagnostics", []) + rejected)[-50:],
                 "note": "公开原文第三方采集；每日06:00；仅新增上下文使用简报密钥分析；预告不代表账户已到账。"}
     except (state_store.StateStoreError, ValueError, TypeError, KeyError):
@@ -211,7 +238,7 @@ def diagnostics(*, now=None) -> dict:
 
 def _update_event_history(state,cfg,now,context,config):
     history=state.setdefault('event_history',{})
-    recognized=list(state.get('analysis',[]))+codex_banked_rules.revisions(list((state.get('posts') or {}).values()),now,state.get('series_records') or [])
+    recognized,_=_revisions(state,cfg,now,context)
     recognized.extend(r for r in analysis_pipeline.snapshot().get('revisions',[]) if analysis_pipeline.current_revision(r,state.get('posts') or {},cfg))
     for event in recognized:
         key=event.get('event_id',event.get('root_id',''))+':'+event.get('revision',event['post_id'])
@@ -220,7 +247,13 @@ def _update_event_history(state,cfg,now,context,config):
             first_recognized_at=None if event['post_id'] in state.get('_legacy_recognized_post_ids',[]) else now,first_selected_at=None,first_seen_at=None))
         post=state.get('posts',{}).get(event['post_id'],{})
         entry.update(first_seen_at=post.get('first_seen_at'),last_seen_at=post.get('last_seen_at'),
-                     status=event.get('status'),time_type=event.get('time_type'),source_url=event.get('source_url'))
+                     status=event.get('status'),time_type=event.get('time_type'),source_url=event.get('source_url'),
+                     first_discovered_via=post.get('first_discovered_via'),discovery_sources=post.get('discovery_sources',[]),
+                     lead_seconds=(event.get('target_at')-post['first_seen_at']) if event.get('target_at') and post.get('first_seen_at') else None,
+                     lead_reason=None if event.get('target_at') and post.get('first_seen_at') else 'no_verified_deadline_or_first_seen')
+        root=(state.get('posts') or {}).get(event.get('root_id'),{})
+        entry['lead_to_rollout_seconds']=(event['published_at']-root['first_seen_at']) if event.get('delivery_state')=='rolling' and root.get('first_seen_at') is not None else None
+        if event.get('status')=='expired':entry['outcome']='expired_not_confirmed'
     active,_=_snapshot(state,cfg,now,context,show_reset=config.get('panel_display',{}).get('show_reset_opportunities',True))
     selected=active.get('selected_event')
     if selected:
@@ -235,13 +268,14 @@ def _candidate_diagnostics(state,snapshot,now,cfg=None):
     current,decisions=parser.parse_posts(list(state.get('posts',{}).values()),now=now,
         max_horizon_seconds=cfg['max_forecast_days']*86400,series_records=state.get('series_records'))
     reasons={row.get('post_id'):row.get('reason') for row in decisions}
+    current.extend(r for r in analysis_pipeline.snapshot().get('revisions',[]) if analysis_pipeline.current_revision(r,state.get('posts') or {},cfg))
     analyses={row['post_id']:row for row in current}
     rows=[]
     for post in sorted(state.get('posts',{}).values(),key=lambda p:p['published_at'],reverse=True)[:30]:
         event=analyses.get(post['id']);reason=reasons.get(post['id'],'not_an_event')
         is_selected=bool(event and selected.get('event_id')==event.get('event_id') and selected.get('revision')==event.get('revision'))
-        outcome='selected' if is_selected else ('expired' if event and event.get('expires_at',0)<=now else event.get('status') if event else reason)
-        rows.append(dict(post_id=post['id'],source_url=post['url'],text=post['text'][:1000],published_at=post['published_at'],
+        outcome='user_confirmed' if event and observations.user_confirmed(event) else 'candidate_not_trusted' if not public_events.trusted(post,cfg) and post.get('source_type')!='official_changelog' else 'selected' if is_selected else ('expired' if event and event.get('expires_at',0)<=now else event.get('status') if event else reason)
+        rows.append(dict(source_author=post['author'],identity_trust='trusted' if public_events.trusted(post,cfg) else 'candidate',post_id=post['id'],source_url=post['url'],text=post['text'][:1000],published_at=post['published_at'],
             first_seen_at=post.get('first_seen_at'),last_seen_at=post.get('last_seen_at'),selected=is_selected,
             first_recognized_at=next((h.get('first_recognized_at') for h in (state.get('event_history') or {}).values() if event and h.get('event_id')==event.get('event_id') and h.get('revision')==event.get('revision')),None),
             outcome=outcome,reason=reason,time_basis=event.get('time_basis') if event else None,
@@ -275,8 +309,10 @@ def _publication_diagnostics(snapshot):
             ann=(((doc.get('screen') or {}).get('pages') or {}).get('ai') or {}).get('announcements') or {}
             event=ann.get('selected_event') or {}
             if event.get('event_id')==selected.get('event_id') and event.get('revision')==selected.get('revision') and selected:
-                found.append(dict(at=row.get('last_success_at'),event_id=event['event_id'],revision=event['revision']))
-        return dict(event_history=list((value.get('_announcement_history') or {}).values())[-50:],matching_verified_publications=found,device_ack=False,note='云端回读不代表设备实屏送达')
+                found.append(dict(at=row.get('last_success_at'),event_id=event['event_id'],revision=event['revision'],upload_completed_at=row.get('upload_completed_at'),readback_verified_at=row.get('readback_verified_at'),legacy_times_unknown=row.get('readback_verified_at') is None))
+        from .codex_event_receipts import diagnostics as device_diagnostics
+        receipts=device_diagnostics(selected,value.get('_desktop_publications'))
+        return dict(publication_attempts=list((value.get('_announcement_publish_attempts') or {}).values())[-50:],event_history=list((value.get('_announcement_history') or {}).values())[-50:],device_projections=list(value.get('_announcement_projection',{}).values()),matching_verified_publications=found,device_receipts=receipts,device_ack=receipts['state']=='matched',physical_confirmed=False,note='云端回读与设备网络回执均不代表实屏验收')
     except (OSError,ValueError,TypeError,AttributeError):return dict(matching_verified_publications=[],device_ack=False)
 
 
@@ -360,7 +396,7 @@ def _retry_at(error, now, cfg, failures):
     return max(w for w in waits if parser.finite(w))
 
 
-def _collect(state, cfg, now, requester, context=None, auxiliary_requester=None, auxiliary_checkpoint=None):
+def _collect_one(state, cfg, now, requester, context=None, auxiliary_requester=None, auxiliary_checkpoint=None):
     posts = dict(state.get("posts") or {})
     tombstones = dict(state.get("tombstones") or {})
     diagnostics, calls, seen_ids = [], 0, set()
@@ -401,7 +437,7 @@ def _collect(state, cfg, now, requester, context=None, auxiliary_requester=None,
             request_trace.append(dict(stage=error.stage,operation=operation,status=error.status,reason=error.reason,elapsed_ms=error.elapsed_ms,summary=error.detail))
             raise checkpoint(error)
 
-    def merge(body, *, checked=False):
+    def merge(body, *, checked=False, via="fxembed_timeline"):
         try:
             fresh, rejected = parser.normalize_posts(body, cfg["target_handle"], now,
                 max_posts=MAX_POSTS, max_age_seconds=max(14,cfg["max_post_age_days"]) * 86400,
@@ -415,6 +451,16 @@ def _collect(state, cfg, now, requester, context=None, auxiliary_requester=None,
             previous = posts.get(row["id"])
             row['first_seen_at']=previous.get('first_seen_at') if previous else now
             row['last_seen_at']=now
+            row['first_discovered_via']=previous.get('first_discovered_via','unknown_legacy') if previous else via
+            hints=[(source.get('link_first_seen',{}).get(row['id']),name) for name,source in auxiliary.items()
+                   if parser.finite(source.get('link_first_seen',{}).get(row['id']))]
+            if not previous and hints:
+                discovered,origin=min(hints)
+                if discovered<=now:row.update(first_seen_at=discovered,first_discovered_via=origin)
+            row['first_verified_at']=previous.get('first_verified_at') if previous else now
+            row['discovery_sources']=list(dict.fromkeys((previous or {}).get('discovery_sources',[])+[via]))
+            import hashlib
+            row['content_version']=hashlib.sha256((row['author_id']+row['id']+row['text']).encode()).hexdigest()[:24]
             if previous and previous.get('verified_at') and not checked and previous.get('text')!=row['text']:
                 diagnostics.append({'post_id':row['id'],'reason':'timeline_targeted_conflict_kept_verified'})
                 continue
@@ -469,7 +515,7 @@ def _collect(state, cfg, now, requester, context=None, auxiliary_requester=None,
     revisions, _ = parser.parse_posts(list(posts.values()), now=now,
         max_horizon_seconds=cfg["max_forecast_days"] * 86400, series_records=state.get("series_records"))
     revisions.extend(_retirements(state,revisions,now,cfg))
-    selected = parser.select_events(revisions, now=now, plan=(context or {}).get("plan"))
+    selected = parser.select_events(revisions, now=now, plan=None)  # Collection never depends on private account scope.
     active_sources = list(dict.fromkeys(r["post_id"] for r in selected.values()))[:2]
     for ident in active_sources:
         if ident in seen_ids or calls >= MAX_REQUESTS:
@@ -505,7 +551,8 @@ def _collect(state, cfg, now, requester, context=None, auxiliary_requester=None,
             row=body.get('status') if isinstance(body,dict) else None
             if code!=200 or not isinstance(row,dict) or str(row.get('id'))!=ident:
                 diagnostics.append({'post_id':ident,'reason':'auxiliary_primary_unverified'});continue
-            fresh=merge({'code':200,'results':[row]},checked=True)
+            hint_source=next((name for name,source in auxiliary.items() if ident in source.get('post_ids',[])),'own_reply_chain')
+            fresh=merge({'code':200,'results':[row]},checked=True,via=hint_source)
             for post in fresh:
                 parent=post.get('parent_id')
                 if parent and parent not in posts and calls<MAX_REQUESTS:
@@ -530,6 +577,93 @@ def _collect(state, cfg, now, requester, context=None, auxiliary_requester=None,
             "diagnostics": (diagnostics + parse_diagnostics)[-50:], "requests": calls,
             "watermark": max([watermark] + [p["published_at"] for p in newest]),
             "last_overlap_at": now if overlap_due else state.get("last_overlap_at", 0)}
+
+
+def _collect(state,cfg,now,requester,context=None,auxiliary_requester=None,auxiliary_checkpoint=None):
+    """One shared bounded budget across authors, discovery and supplements."""
+    if cfg.get('authors') is None and not cfg.get('official_changelog_enabled') and not cfg.get('original_fallback_enabled'):
+        return _collect_one(state,cfg,now,requester,context,auxiliary_requester,auxiliary_checkpoint)
+    posts=dict(state.get('posts') or {});statuses=dict(state.get('source_statuses') or {})
+    merged=dict(state);calls=0;success=0;failures=[];traces=[];tombs=dict(state.get('tombstones') or {})
+    budget=cfg.get('source_request_budget',12);aux_cache={}
+    primary_budget=budget-2 if cfg.get('official_changelog_enabled') and budget>=6 else budget
+    def request(path,query,timeout):
+        nonlocal calls
+        if calls>=primary_budget:raise SourceFailure('request_budget_exhausted')
+        calls+=1;return requester(path,query,timeout)
+    def aux(name,path,timeout):
+        nonlocal calls
+        if (name,path) in aux_cache:return aux_cache[(name,path)]
+        if calls>=primary_budget:raise sources.DiscoveryError('request_budget_exhausted')
+        calls+=1;aux_cache[(name,path)]=(auxiliary_requester or sources.request)(name,path,timeout)
+        return aux_cache[(name,path)]
+    author_states=dict(state.get('author_states') or {})
+    ordered=sorted(public_events.authors(cfg),key=lambda a:author_states.get(a['user_id'],{}).get('last_attempt_at',0))
+    for author in ordered:
+        if calls>=primary_budget:break
+        key=author['user_id'];old=author_states.get(key,{})
+        if now<old.get('next_allowed_at',0):continue
+        own=public_events.author_config(cfg,author)
+        local=dict(state,posts={k:v for k,v in posts.items() if v.get('author_id')==key},
+                   watermark=old.get('watermark',0),last_overlap_at=old.get('last_overlap_at',0),
+                   auxiliary_sources=old.get('auxiliary_sources',{}))
+        try:
+            result=_collect_one(local,own,now,request,context,aux,None)
+            public_events.verify_samples(author,list(result['posts'].values()),now)
+            posts.update(result['posts']);tombs.update(result['tombstones']);success+=1
+            author_states[key]=dict(watermark=result['watermark'],last_overlap_at=result['last_overlap_at'],
+                                    auxiliary_sources=result['auxiliary_sources'],next_allowed_at=0,last_attempt_at=now)
+            statuses[author['handle']]=dict(state='current',at=now,trust=author['trust'],identity_ready=public_events.identity_ready(author),new_links=len(set(result['posts'])-set(local['posts'])),
+                duplicate_links=len(set(result['posts'])&set(local['posts'])))
+            traces.extend(dict(row,author=author['handle']) for row in result['request_trace'])
+            if key==cfg['target_user_id']:merged.update({k:v for k,v in result.items() if k not in {'posts','tombstones','requests','request_trace'}})
+        except SourceFailure as e:
+            failures.append(e)
+            if e.partial:
+                posts.update(e.partial.get('posts',{}));tombs.update(e.partial.get('tombstones',{}))
+                if key==cfg['target_user_id']:merged.update({k:v for k,v in e.partial.items() if k not in {'posts','tombstones'}})
+                pending=merged.setdefault('pending_originals',{})
+                for name,row in e.partial.get('auxiliary_sources',{}).items():
+                    for ident in row.get('post_ids',[]):
+                        if ident not in posts:pending.setdefault(ident,dict(id=ident,author=author['handle'],author_id=key,
+                            url=f"https://x.com/{author['handle']}/status/{ident}",first_discovered_via=name,first_seen_at=now,
+                            state='pending_verification'))
+                merged['pending_originals']=dict(list(pending.items())[-100:])
+            statuses[author['handle']]=dict(state='pending_verification',reason=e.reason,http_status=e.status,at=now,trust=author['trust'])
+            author_states[key]=dict(old,next_allowed_at=_retry_at(e,now,cfg,1),last_attempt_at=now)
+    from . import codex_public_source_io as io
+    def public_get(url,timeout):
+        nonlocal calls
+        if calls>=budget:raise ValueError('request_budget_exhausted')
+        calls+=1;return io.get(url,timeout)
+    sources.retire_originals(merged,posts,cfg,now)
+    if cfg.get('original_fallback_enabled') and failures:
+        candidates=sorted(merged.get('pending_originals',{}).values(),key=lambda p:int(p['id']),reverse=True)+sorted(posts.values(),key=lambda p:p['published_at'],reverse=True)
+        for post in candidates[:1]:
+            if post.get('source_type')=='official_changelog':continue
+            try:
+                row=io.original(post,cfg['timeout_seconds'],requester=public_get)
+                if not 0<=now-row['published_at']<=14*86400:raise ValueError('original_time_out_of_range')
+                posts[row['id']]=dict(row,first_seen_at=post.get('first_seen_at'),last_seen_at=now,verified_at=now)
+                merged.get('pending_originals',{}).pop(row['id'],None)
+                tombs.pop(row['id'],None);success+=1
+                statuses['public_original']=dict(state='verified',at=now,post_id=row['id'])
+            except Exception as e:
+                statuses['public_original']=dict(state='pending_verification',reason=str(e) if isinstance(e,ValueError) else type(e).__name__,at=now,post_id=post['id'])
+    if cfg.get('official_changelog_enabled'):
+        try:
+            official=io.official(now,cfg['timeout_seconds'],requester=public_get)
+            for row in official:
+                prior=posts.get(row['id'],{});row.update(first_seen_at=prior.get('first_seen_at',now),last_seen_at=now,verified_at=now);posts[row['id']]=row
+            success+=1;statuses['official_changelog']=dict(state='current',at=now,new_links=len(official))
+        except Exception as e:statuses['official_changelog']=dict(state='pending_verification',reason=str(e) if isinstance(e,ValueError) else type(e).__name__,at=now)
+    keep=sorted((p for p in posts.values() if 0<=now-p['published_at']<=14*86400),key=lambda p:p['published_at'],reverse=True)[:MAX_POSTS]
+    merged.update(posts={p['id']:p for p in keep},tombstones=tombs,source_statuses=statuses,
+                  author_states=author_states,requests=calls,request_trace=traces[-30:])
+    if not success:
+        error=failures[0] if failures else SourceFailure('sources_pending_verification')
+        error.partial=merged;raise error
+    return merged
 
 
 def _source_conflicts(state,active):
@@ -562,6 +696,7 @@ def tick(*, now=None, config=None, context=None, requester=None, auxiliary_reque
                 current = time.time() if now is None else now
                 state = _state(cfg)
                 context = context if context is not None else account_context(cfg, current)
+                sources.retire_originals(state,state.get('posts',{}),cfg,current)
                 if state.get('analysis_enqueue_pending'):
                     try:
                         analysis_pipeline.enqueue(state.get('posts') or {},cfg,current)
@@ -571,6 +706,11 @@ def tick(*, now=None, config=None, context=None, requester=None, auxiliary_reque
                         pass
                 manual=manual or bool(state.get("manual_pending"))
                 events, _ = _events(state, cfg, current, context)
+                revisions,_=_revisions(state,cfg,current,context)
+                _prepare_followups(state,revisions,cfg,current)
+                _update_event_history(state,cfg,current,context,config)
+                # Local account data is consumed only by this private module.
+                observations.observe([e for e in events.values() if not observations.user_confirmed(e)],observations.sample(current),current)
                 due = policy.decision(state, cfg, now=current, mode=policy.mode_at(config, current),
                                       remaining=context.get("remaining"), events=events, manual=manual)
                 if due["coalesce"] and state.get("last_attempt_at", 0) <= state.get("last_success_at", 0):
@@ -589,9 +729,12 @@ def tick(*, now=None, config=None, context=None, requester=None, auxiliary_reque
                         return dict(queried=False,reason='pending_analysis_only',analysis=analyzed)
                     active,_=_snapshot(state,cfg,current,context,show_reset=config.get('panel_display',{}).get('show_reset_opportunities',True))
                     analysis_pipeline.record_publication(active.get('selected_event'),_publication_diagnostics(active))
-                    if had_manual_pending:state_store.write_json(STATE_FILE,state)
+                    state_store.write_json(STATE_FILE,state)
                     return {"queried": False, "reason": due["reason"]}
-                state.update(last_attempt_at=current, inflight_until=current + MAX_REQUESTS * cfg["timeout_seconds"] +
+                run_reason='manual' if manual else due['reason']
+                automation_schedule.record_announcement_run(state,current,run_reason,'started')
+                covered_checks=followup.reserve(state,current,extra=due['reason']=='event_followup')
+                state.update(last_attempt_at=current, inflight_until=current + cfg.get('source_request_budget',MAX_REQUESTS) * cfg["timeout_seconds"] +
                              4*cfg.get('auxiliary_timeout_seconds',6) + 15)
                 state_store.write_json(STATE_FILE, state)
                 try:
@@ -600,8 +743,15 @@ def tick(*, now=None, config=None, context=None, requester=None, auxiliary_reque
                         state_store.write_json(STATE_FILE,state)
                     collected = _collect(state, cfg, current, requester or _request, context,auxiliary_requester,primary_auxiliary_checkpoint)
                     finished = time.time() if now is None else now
+                    automation_schedule.record_announcement_run(state,finished,run_reason,'success',posts=collected.get('posts',{}))
                     state.update(collected, last_success_at=finished, next_allowed_at=finished + 60, pending_slots=[],
                                  failures=0, inflight_until=0, last_result="current")
+                    all_revisions,_=_revisions(state,cfg,finished,context)
+                    _prepare_followups(state,all_revisions,cfg,finished)
+                    live_events,_=_events(state,cfg,finished,context)
+                    observations.observe([e for e in live_events.values() if not observations.user_confirmed(e)],observations.sample(finished),finished)
+                    for key in covered_checks:state['event_check_plans'][key].update(result='source_checked',finished_at=finished)
+                    _update_event_history(state,cfg,finished,context,config)
                     for slot in set(due["slots"] + policy.relevant_slots(cfg, finished)):
                         state["slot_success"][slot] = finished
                     # Keep 14 days of success slots, keyed by Beijing date.
@@ -620,11 +770,13 @@ def tick(*, now=None, config=None, context=None, requester=None, auxiliary_reque
                         analyzed=analysis_pipeline.process_one(cfg,None if now is None else finished,caller=model_caller)
                     except state_store.StateStoreError:
                         analyzed=dict(analyzed=False,ok=False,reason='analysis_state_unavailable')
-                    _update_event_history(state,cfg,finished,context,config)
+                    _update_event_history(state,cfg,time.time() if now is None else finished,context,config)
                     state_store.write_json(STATE_FILE, state)
                     return {"queried": True, "ok": True, "requests": collected["requests"], "analysis":analyzed}
                 except (SourceFailure, ValueError, TypeError, KeyError) as error:
+                    automation_schedule.record_announcement_run(state,time.time() if now is None else current,run_reason,'failed',failure=getattr(error,'reason',type(error).__name__))
                     failure = error if isinstance(error, SourceFailure) else SourceFailure("invalid_provider_schema")
+                    for key in covered_checks:state['event_check_plans'][key].update(result='source_failed',reason=failure.reason)
                     if failure.partial:
                         state.update(failure.partial)
                         state['analysis_enqueue_pending']=True
@@ -683,3 +835,14 @@ def stop_poller():
     _stop.set()
     if _thread is not None:
         _thread.join(timeout=1)
+
+
+def confirm_received(event_id,now=None,*,via='local_console'):
+    """Resolve a trusted local public event before persisting a user receipt."""
+    now=time.time() if now is None else now
+    cfg=(_config().get('codex_announcements') or policy.DEFAULTS);state=_state(cfg)
+    revisions,_=_revisions(state,cfg,now,dict(plan=None))
+    rows=[r for r in revisions if r.get('event_id')==event_id and r.get('kind')=='reset_grant']
+    if not rows:raise ValueError('verified_grant_event_not_found')
+    event=max(rows,key=lambda r:(r['published_at'],r['post_id']))
+    return observations.confirm_user(event,now,via=via)

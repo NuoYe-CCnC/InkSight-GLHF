@@ -20,6 +20,7 @@ from core import (
     news_schedule,
     openai_costs,
     operator_config,
+    runtime_overview,
     stats_store,
 )
 from core.local_console_security import (
@@ -35,6 +36,15 @@ router = APIRouter(prefix="/local-console", tags=["local-console"])
 async def codex_announcements_status(_user_id: int = Depends(require_local_root)):
     from core.codex_announcements import diagnostics
     return {"ok": True, **diagnostics()}
+
+
+@router.post('/codex-announcements/received')
+async def codex_announcement_received(request:Request,_user_id:int=Depends(require_local_root_csrf)):
+    from core.codex_announcements import confirm_received
+    body=await request.json()
+    if not isinstance(body,dict) or not isinstance(body.get('event_id'),str) or len(body['event_id'])>100:raise HTTPException(422,'event_id required')
+    try:return {'ok':True,'confirmation':await run_in_threadpool(confirm_received,body['event_id'])}
+    except ValueError as error:raise HTTPException(409,str(error)) from None
 
 
 @router.get('/automation')
@@ -116,6 +126,7 @@ async def overview(_user_id: int = Depends(require_local_root)):
     return {
         "ok": True,
         "version": "1.1.0",
+        "runtime": await run_in_threadpool(runtime_overview.snapshot),
         "config": {
             "fingerprint": config_view["fingerprint"],
             "degraded": config_view["degraded"],
@@ -133,6 +144,20 @@ async def overview(_user_id: int = Depends(require_local_root)):
         },
         "manual_tasks": manual_issue.list_recent(5),
     }
+
+
+@router.post('/overview/check/{kind}')
+async def overview_check(kind: str, _user_id: int = Depends(require_local_root_csrf)):
+    from core import desktop_service, codex_announcements, gold_feed
+    if desktop_service.gate.paused:
+        raise HTTPException(409, '后台已暂停，请先从 Is 恢复运行')
+    if kind == 'announcements':
+        return await run_in_threadpool(codex_announcements.request_manual)
+    if kind == 'gold':
+        result = await run_in_threadpool(desktop_service.critical_entry(gold_feed.refresh), reason='manual')
+        # Do not expose the provider item, raw error or configured endpoint.
+        return {key: result.get(key) for key in ('ok', 'accepted', 'attempted', 'terminal', 'disabled', 'error_class', 'next_at', 'status')}
+    raise HTTPException(404, '未知的检查项目')
 
 
 @router.get("/preview/devices")

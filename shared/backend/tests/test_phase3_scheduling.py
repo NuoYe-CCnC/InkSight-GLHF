@@ -202,6 +202,8 @@ int main() {
   assert(p3ActivitySchemaMigration("v2:newhash", "legacyhash"));
   assert(!p3ActivitySchemaMigration("", "v2:newhash"));
   assert(!p3ActivitySchemaMigration("v2:old", "v2:changed-usage"));
+  assert(p3ActivitySchemaMigration("v2:old", "v3:new"));
+  assert(!p3ActivitySchemaMigration("v3:old", "v3:usage"));
   assert(!p3ActivitySchemaMigration("legacyhash", "anotherlegacyhash"));
   assert(p3ModeForMinute(true, 8*60+29) == P3Mode::Night);
   assert(p3ModeForMinute(true, 8*60+30) == P3Mode::Active);

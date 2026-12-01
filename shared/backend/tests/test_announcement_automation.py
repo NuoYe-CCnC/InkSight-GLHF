@@ -139,8 +139,8 @@ def test_model_cannot_borrow_root_or_deadline_from_neighboring_event():
     with pytest.raises(ValueError,match='root_relation'):
         m.validate_output({'events':[event]},[first,second],t)
     event=model_event(second);event['time_text']=first['text'];event['evidence']['time']={'post_id':first['id'],'quote':first['text']}
-    row=m.validate_output({'events':[event]},[first,second],t)[0]
-    assert row['time_type']=='unknown' and row['target_at'] is None
+    with pytest.raises(ValueError,match='nonliteral_field_evidence'):
+        m.validate_output({'events':[event]},[first,second],t)  # Unrelated-event evidence is rejected, not merely downgraded.
 
 def test_official_currency_prices_and_cache_hits(monkeypatch):
     from core import news_calendar

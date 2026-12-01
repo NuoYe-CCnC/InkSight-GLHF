@@ -14,14 +14,14 @@ import re
 from urllib.parse import urlsplit
 
 PARSER_VERSION = 3
-PLANS = {"free", "plus", "pro", "business", "team", "enterprise", "edu"}
+PLANS = {"go", "free", "plus", "pro", "business", "team", "enterprise", "edu"}
 _ID = re.compile(r"^[0-9]{5,24}$")
 _USER = re.compile(r"^[A-Za-z0-9_]{1,15}$")
 _NEGATIVE = re.compile(r"\b(?:not|never|won['’]t|no longer|cancelled|canceled|withdrawn)\b|取消|撤回|不会")
 _CONDITIONAL = re.compile(r"\b(?:if|might|may|could|would|hypothetical|rumou?r|joking|some users|selected users|eligible users)\b|假如|可能|假设|部分用户")
 _FUTURE = re.compile(r"\b(?:will|going to|plan(?:ning)? to|scheduled|expect|land(?:s|ing)?|arriv\w*|by|before|within)\b|将|预计|计划|之前|前发|前补")
 _COMPLETE = re.compile(r"\b(?:already|just reset|have reset|has been reset|were reset|delivered|granted|completed|done|shipped|landed|propagated)\b|已完成|已发放|已重置")
-_GRANT = re.compile(r"(?:manual|extra|additional|rate.limit|reset)[ -]*(?:reset[ -]*)?(?:credits?|opportunities|cards?)|\b(?:extra|additional|more) resets?\b|手动重置|重置次数|重置卡", re.I)
+_GRANT = re.compile(r"(?:manual|extra|additional|rate.limit|reset)[ -]*(?:reset[ -]*)?(?:credits?|opportunities|cards?)|\b(?:extra|additional|more) resets?\b|手动重置|重置次数|重置卡|\bbanked\s+resets?\b", re.I)
 _RESET = re.compile(r"(?:reset|replenish|refill|refresh)\w*.{0,70}(?:limits?|quota|usage|windows?)|(?:limits?|quota|usage).{0,70}(?:reset|replenish|refill)|重置.{0,20}(?:额度|用量)|补充额度", re.I | re.S)
 
 
@@ -56,6 +56,8 @@ def normalize_posts(payload, target: str, now: float, *, max_posts=100,
                 or (author_id is not None and str(author.get("id")) != author_id)):
             rejected.append({"post_id": ident[:24], "reason": "not_target_author"})
             continue
+        if row.get('truncated') is True or row.get('is_truncated') is True or row.get('text_complete') is False:
+            rejected.append({'post_id':ident[:24],'reason':'incomplete_primary_text'});continue
         body, stamp = row.get("text"), row.get("created_timestamp")
         if (not _ID.fullmatch(ident) or not isinstance(body, str)
                 or not body.strip() or len(body.encode("utf-8")) > 16000
@@ -77,7 +79,7 @@ def normalize_posts(payload, target: str, now: float, *, max_posts=100,
         posts.append({"id": ident, "text": html.unescape(body).strip(), "published_at": int(stamp),
                       "url": f"https://x.com/{target}/status/{ident}",
                       "author": target.lower(), "author_id": str(author.get("id") or "")[:32],
-                      "parent_id": parent if own_parent and _ID.fullmatch(parent) else None})
+                      "parent_id": parent if own_parent and _ID.fullmatch(parent) else None,"text_complete":True})
     return posts, rejected
 
 
@@ -86,12 +88,17 @@ def _plans(text: str) -> list[str]:
         return ['business','edu','enterprise','plus','pro']
     if re.search(r"\ball (?:codex (?:users|plans)|plans)\b|\beveryone (?:using|on) codex\b|所有\s*Codex\s*用户|全部\s*Codex\s*用户", text, re.I):
         return ["all"]
-    token = r"(?:free|plus|pro(?:[ -]?(?:100|200))?|business|enterprise|edu|team)"
+    token = r"(?:go|free|plus|pro(?:[ -]?(?:100|200))?|business|enterprise|edu|team)"
     # 'free reset credits' is an adjective, not the Free subscription tier.
     # Recognize explicit plan labels/lists, not arbitrary occurrences of Pro.
     scopes = re.finditer(r"\bcodex\s+(" + token + r")\b|\b(" + token +
         r"(?:\s*(?:,|/|and|or|&)\s*" + token + r")*)\s+(?:codex\s+)?(?:users?|plans?|subscribers?|accounts?|tiers?)\b", text, re.I)
     plans = set()
+    # Explicit subscription lists and Business teams are scope, not arbitrary
+    # occurrences of the common verb "go" or the adjective "free".
+    for scope in re.finditer(r"\beveryone on\s+("+token+r"(?:\s*(?:,\s*(?:and\s+)?|/|and|or|&)\s*"+token+r")*)",text,re.I):
+        plans.update(normalize_plan(m.group(0)) for m in re.finditer(r"\b"+token+r"\b",scope[1],re.I))
+    if re.search(r"\bChatGPT\s+Business\s+teams\b",text,re.I):plans.add('business')
     for scope in scopes:
         plans.update(normalize_plan(m.group(0)) for m in re.finditer(r"\b" + token + r"\b", scope.group(1) or scope.group(2), re.I))
     return sorted(plans)
@@ -241,7 +248,8 @@ def parse_posts(posts, *, now, max_horizon_seconds=7*86400, series_records=None)
         if not re.search(r'\bcodex\b',context,re.I) and not anchor:reason='codex_scope_missing'
         elif not kinds:reason='event_kind_missing'
         elif 'quota_reset' in kinds and re.search(r'\b(?:5[ -]?hours?|five[ -]hours?)\b',context,re.I) and not re.search(r'\b(?:weekly|7[ -]?days?|seven[ -]days?|all (?:usage )?(?:limits|windows))\b',context,re.I):reason='unsupported_quota_window'
-        elif re.search(r'\b(?:please|can you|could you|when will|haha|joke)\b',text,re.I):reason='request_or_joke'
+        elif re.search(r'\b(?:average|median|historical estimate|prediction)\b',text,re.I) and not re.search(r'\bwe\s+(?:will|are going to)\s+(?:grant|give|issue|reset|refill|distribute)\b',text,re.I):reason='aggregate_prediction_not_announcement'
+        elif re.search(r'\b(?:please|can you|could you|when will|I demand|I wish|I hope|according to|he said|she said|they said|Tibo says|rumou?r|haha|joke)\b',text,re.I):reason='request_or_joke'
         elif _CONDITIONAL.search(text.lower()):reason='conditional_or_uncertain'
         elif any(_CONDITIONAL.search(_semantic(p['text']).lower()) for p in chain[:-1]):reason='uncertain_parent_context'
         elif any(re.search(r'\b(?:cancelled|canceled|withdrawn)\b',_semantic(p['text']),re.I) or (_completed(_semantic(p['text'])) and not _FUTURE.search(_semantic(p['text']))) for p in chain[:-1]) and not correction:reason='retired_parent_context'
@@ -273,7 +281,12 @@ def parse_posts(posts, *, now, max_horizon_seconds=7*86400, series_records=None)
         status='pending' if timing['expires_at']>now else 'expired'
         revisions.extend(dict(base,kind=k,status=status,**timing) for k in kinds)
         if timing['time_type']=='unknown' or status=='expired':rejected.append(dict(post_id=post['id'],reason=timing['time_basis'] if status=='pending' else 'expired_or_far_future',accepted=status=='pending'))
-    return revisions,rejected
+    from .codex_public_events import enrich
+    enhanced=enrich(posts,revisions,now,max_horizon_seconds)
+    tentative={r['post_id'] for r in enhanced if r.get('delivery_state')=='possible' and r['status']=='pending'}
+    rejected=[r for r in rejected if r.get('post_id') not in tentative or r.get('reason') not in {'conditional_or_uncertain','uncertain_parent_context','codex_scope_missing','event_kind_missing'}]
+    rejected.extend(dict(post_id=ident,reason='tentative_accepted',accepted=True) for ident in sorted(tentative))
+    return enhanced,rejected
 
 
 def _completed(text):
@@ -303,7 +316,7 @@ def select_events(revisions, *, now, plan):
         expiry=row.get('expires_at',row.get('target_at'))
         if (row.get('status')!='pending' or not finite(expiry) or expiry<=now
                 or (plan and plan in row.get('excluded_plans',[]))
-                or (row['plans'] and 'all' not in row['plans'] and plan not in row['plans'])):continue
+                or (plan and row['plans'] and 'all' not in row['plans'] and plan not in row['plans'])):continue
         old=result.get(row['kind'])
         if old is None or event_sort_key(row)<event_sort_key(old):result[row['kind']]=row
     return result

@@ -1096,11 +1096,18 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
         receipt["schema"] = 1;
         receipt["build_id"] = INKSIGHT_BUILD_ID;
         receipt["compatibility"] = "INKSIGHT_COMPAT_V1_SSD1677_N32R16";
-        receipt["announcement_schema_max"] = 2;
+        receipt["flash_size_bytes"] = ESP.getFlashChipSize();
+        receipt["psram_size_bytes"] = ESP.getPsramSize();
+        receipt["announcement_schema_max"] = 3;
         receipt["announcement_footer_schema"] = 1;
         receipt["membership_schema_max"] = 1;
         JsonObjectConst memberAi=doc["screen"]["pages"]["ai"].as<JsonObjectConst>();
         JsonObjectConst memberInfo=memberAi["membership"].as<JsonObjectConst>();
+        JsonObjectConst publicEvent=memberAi["announcements"]["selected_event"].as<JsonObjectConst>();
+        receipt["announcement_event_id"]=publicEvent["event_id"];
+        receipt["announcement_revision"]=publicEvent["revision"];
+        receipt["announcement_delivery_state"]=publicEvent["delivery_state"];
+        receipt["document_ts"]=doc["ts"];
         if ((memberInfo["schema"] | 0)==1) {
             char memberLine[160]; membershipText(memberAi,memberLine,sizeof(memberLine));
             receipt["membership_date_type"] = memberInfo["date_type"];

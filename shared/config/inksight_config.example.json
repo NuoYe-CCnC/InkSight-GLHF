@@ -44,7 +44,35 @@
     "auxiliary_interval_minutes": 120,
     "auxiliary_timeout_seconds": 6,
     "auxiliary_max_links": 8,
-    "analysis_enabled": false
+    "analysis_enabled": false,
+    "followup_enabled": true,
+    "followup_start_delay_minutes": 15,
+    "followup_unknown_hours": 6,
+    "source_request_budget": 12,
+    "original_fallback_enabled": false,
+    "official_changelog_enabled": false,
+    "authors": [
+      {
+        "handle": "thsottiaux",
+        "user_id": "1953337039510003712",
+        "trust": "trusted",
+        "enabled": true,
+        "identity_evidence": [
+          "https://x.com/thsottiaux"
+        ],
+        "reset_samples": []
+      },
+      {
+        "handle": "ajambrosino",
+        "user_id": "58865213",
+        "trust": "candidate",
+        "enabled": true,
+        "identity_evidence": [
+          "https://ambrosino.io/"
+        ],
+        "reset_samples": []
+      }
+    ]
   },
   "panel_display": {
     "show_codex_credits": false,

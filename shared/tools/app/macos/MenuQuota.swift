@@ -27,11 +27,12 @@ struct MenuQuota: Decodable {
     let resetsAt: Double?
     let retrying: Bool
     let announcements: MenuAnnouncements?
+    let resetObservation: MenuResetObservation?
 
     enum CodingKeys: String, CodingKey {
         case remainingPercent = "remaining_percent", lastSuccessAt = "last_success_at"
         case expiresAt = "expires_at", maxAgeSeconds = "max_age_seconds", reason, announcements
-        case resetsAt = "resets_at", retrying
+        case resetsAt = "resets_at", retrying, resetObservation = "account_reset_observation"
     }
 
     init(from decoder: Decoder) throws {
@@ -45,6 +46,7 @@ struct MenuQuota: Decodable {
         retrying = (try? c.decode(Bool.self, forKey: .retrying)) ?? false
         // The optional experimental field must never poison valid quota data.
         announcements = try? c.decodeIfPresent(MenuAnnouncements.self, forKey: .announcements)
+        resetObservation = try? c.decodeIfPresent(MenuResetObservation.self, forKey: .resetObservation)
     }
 
     func quotaLabel(at now: Date = Date()) -> String {
@@ -93,13 +95,16 @@ struct MenuQuotaLocalContext {
         let account = (json(auth)?["tokens"] as? [String: Any])?["account_id"] as? String
         let identity = account.flatMap { $0.isEmpty ? nil : SHA256.hash(data: Data($0.utf8)).map { String(format:"%02x",$0) }.joined().prefix(20).description }
         let boundary = ((try? auth.resourceValues(forKeys:[.contentModificationDateKey]))?.contentModificationDate?.timeIntervalSince1970 ?? now.timeIntervalSince1970).rounded(.down)
-        let groups = json(runtime?.appendingPathComponent("shared/backend/state/data_cache.json"))?["groups"] as? [String: Any]
+        let cache = json(runtime?.appendingPathComponent("shared/backend/state/data_cache.json"))
+        let groups = cache?["groups"] as? [String: Any]
         let group = groups?["ai.codex"] as? [String: Any]
         let value = group?["value"] as? [String: Any]
         let stamp = number(group?["last_success"]), reset = number(value?["resets_at"])
         let health = json(runtime?.appendingPathComponent("shared/backend/state/codex_collector_health.json"))
         var reason = "current"
         if identity == nil { reason = "identity_unknown" }
+        else if cache == nil { reason = "cache_read_failed" }
+        else if health == nil { reason = "health_read_failed" }
         else if identity != value?["account_key"] as? String { reason = "account_mismatch" }
         else if value?["source"] as? String != "mac" { reason = "wrong_source" }
         else if number(value?["duration_minutes"]) != 10080 { reason = "missing_7d" }
@@ -133,34 +138,59 @@ struct MenuQuotaStore {
     mutating func clear() {
         current=nil; announcements=nil; retrying=false; state="service_stopped"; cause="service_stopped"
     }
+    // The observed source alternates adjacent epoch seconds for the same 7D reset.
+    // Only tolerate quantization while both boundaries are still in the future;
+    // the accepted sample keeps its original expiry and freshness clock.
+    static func sameWindow(_ a: Double?, _ b: Double?, at now: Date) -> Bool {
+        if a == b { return true }
+        guard let a,let b,a.isFinite,b.isFinite,abs(a-b)<=2,
+              now.timeIntervalSince1970 < min(a,b) else { return false }
+        return true
+    }
     @discardableResult mutating func observe(_ context: MenuQuotaLocalContext, at now: Date = Date()) -> Bool {
         let identityChanged = observed && identity != context.identity
-        let changed = observed && (identityChanged || window != context.reset || localValid != context.valid)
-        if changed {
+        let transient = !identityChanged && context.identity != nil && ["cache_read_failed","health_read_failed"].contains(context.reason)
+        if transient {
+            if current?.quotaLabel(at:now)=="-" { current=nil }
+            retrying=current != nil;state=current == nil ? "unavailable":"retrying";cause=context.reason
+            return false
+        }
+        let windowChanged=observed && !Self.sameWindow(window,context.reset,at:now)
+        let validityChanged=observed && localValid != context.valid
+        let expired=current != nil && current?.quotaLabel(at:now)=="-"
+        if identityChanged || windowChanged {
             current=nil
-            if identityChanged { announcements=nil; notBefore=max(notBefore,context.loginBoundary) }
-            state="identity_or_window_changed"
+            if identityChanged { announcements=nil;notBefore=max(notBefore,context.loginBoundary) }
+            state=identityChanged ? "identity_changed":"reset_changed"
+            cause=state
         }
         if !context.valid {
             invalidThrough=max(invalidThrough,context.stamp ?? 0,current?.lastSuccessAt ?? 0)
-            current=nil; retrying=false; state=context.reason; cause=context.reason
-        }
-        identity=context.identity; window=context.reset; localValid=context.valid; observed=true
-        if let value=current, value.quotaLabel(at:now)=="-" { current=nil; state="expired"; cause="sample_expired" }
-        return changed
+            current=nil;retrying=false;state=context.reason;cause=context.reason
+        } else if validityChanged { state="source_recovered";cause="validity_recovered" }
+        identity=context.identity
+        if !observed || identityChanged || windowChanged { window=context.reset }
+        localValid=context.valid;observed=true
+        if expired { current=nil;state="expired";cause="sample_expired" }
+        return identityChanged || windowChanged || validityChanged || expired
     }
     mutating func accept(_ value: MenuQuota, context: MenuQuotaLocalContext, at now: Date = Date()) {
         observe(context,at:now)
+        if ["cache_read_failed","health_read_failed"].contains(context.reason) { return }
         // The collector can advance between HTTP snapshot and main-thread
         // delivery. Ignore that older reply without clearing a still-valid
         // sample from the same identity/window; the next read gets the new one.
-        if context.valid, let incoming=value.lastSuccessAt, let local=context.stamp, incoming < local { return }
+        if context.valid, let incoming=value.lastSuccessAt, let local=context.stamp, incoming != local {
+            if current == nil { state="awaiting_sample" };cause="source_stamp_changed";return
+        }
         if let old=current?.lastSuccessAt, let incoming=value.lastSuccessAt, incoming < old { return }
         announcements=value.announcements
         guard context.valid, value.quotaLabel(at:now) != "-", let stamp=value.lastSuccessAt,
-              stamp >= notBefore, stamp > invalidThrough, value.resetsAt == context.reset,
+              stamp >= notBefore, stamp > invalidThrough, Self.sameWindow(value.resetsAt,context.reset,at:now),
               stamp == context.stamp, stamp >= (current?.lastSuccessAt ?? 0) else {
-            current=nil; retrying=false; state=value.reason ?? context.reason; return
+            current=nil;retrying=false
+            state=value.reason ?? (!context.valid ? context.reason : value.quotaLabel(at:now)=="-" ? "expired_or_invalid_reply":"reply_context_mismatch")
+            cause=state;return
         }
         current=value; retrying=value.retrying; state=retrying ? "retrying" : "current"; cause=retrying ? "collector_retrying" : nil
     }
@@ -190,10 +220,10 @@ struct MenuAnnouncements: Decodable {
         case selectedEvent = "selected_event", canonicalSourceURL = "canonical_source_url", targetAuthor = "target_author"
     }
     func selected(at now: Date) -> MenuAnnouncement? {
-        guard enabled, [1,2].contains(schemaVersion) else { return nil }
+        guard enabled, [1,2,3].contains(schemaVersion) else { return nil }
         let values = [("quota_reset",quotaReset),("reset_grant",resetGrant),("reset_unspecified",resetUnspecified)]
-        if schemaVersion == 2 {
-            guard let event = selectedEvent, event.isActive(kind: event.kind, at: now, schema: 2),
+        if schemaVersion >= 2 {
+            guard let event = selectedEvent, event.isActive(kind: event.kind, at: now, schema: schemaVersion),
                   values.contains(where: { $0.0 == event.kind && $0.1 == event }),
                   canonicalSourceURL == event.canonicalSourceURL, targetAuthor == event.sourceAuthor else { return nil }
             return event
@@ -208,7 +238,7 @@ struct MenuAnnouncements: Decodable {
     }
     func isActive(at now: Date) -> Bool { selected(at: now) != nil }
     func link(at now: Date = Date()) -> ForecastLink? {
-        guard schemaVersion == 2, let event = selected(at: now),
+        guard schemaVersion >= 2, let event = selected(at: now),
               let id = event.eventID, let revision = event.revision,
               let url = event.checkedURL else { return nil }
         return ForecastLink(eventID: id, revision: revision, url: url)
@@ -216,17 +246,18 @@ struct MenuAnnouncements: Decodable {
     func detail(at now: Date = Date()) -> String? {
         guard let event = selected(at: now) else { return nil }
         let verb = event.kind == "reset_grant" ? "发放" : "重置"
+        let heading = event.deliveryState == "possible" ? "可能" : event.deliveryState == "rolling" ? "正在" : "预计"
         var text: String
-        if let target = event.targetAt {
+        if let target = event.targetAt ?? (event.timeType == "window" ? event.rangeStartAt:nil) {
             let formatter = DateFormatter(); formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
             formatter.dateFormat = "MM-dd HH:mm"
-            text = "预计 " + formatter.string(from: Date(timeIntervalSince1970: target))
-            text += event.timeRelation == "at" ? " " : " 前"
+            text = heading + " " + formatter.string(from: Date(timeIntervalSince1970: target))
+            text += event.timeType == "window" ? " 起" : event.timeRelation == "at" ? " " : " 前"
             text += verb
         } else {
-            text = "预计" + verb + "；" + (event.displayDate.map { String($0.suffix(5)) + "，" } ?? "") + "时间待定"
+            text = heading + verb + "；" + (event.displayDate.map { String($0.suffix(5)) + "，" } ?? "") + (event.deliveryState == "rolling" ? "分批到账" : "时间待定")
         }
-        if event.planScope == "unspecified" { text += "；适用套餐未说明" }
+        if event.planScope == "unspecified" { text += "；适用套餐未说明" }; if event.accountPlanKnown == false { text += "；当前套餐待确认" }
         if let zone = event.sourceTimeZone, ["PST","PDT","PT","UTC","GMT","EST","EDT"].contains(zone.uppercased()) {
             text += "（原文 " + zone.uppercased() + "）"
         }
@@ -242,6 +273,9 @@ struct ForecastLink: Equatable {
 
 struct MenuAnnouncement: Decodable, Equatable {
     let kind: String, status: String, confidence: String
+    let deliveryState: String?, sourceType: String?
+    let accountPlanKnown: Bool?
+    let eventSchema: Int?
     let targetAt: Double?
     let expiresAt: Double, validUntil: Double, publishedAt: Double
     let timeRelation: String?, planScope: String?, sourceTimeZone: String?
@@ -249,6 +283,7 @@ struct MenuAnnouncement: Decodable, Equatable {
     let canonicalSourceURL: String?, sourceAuthor: String?, postID: String?
     let rangeStartAt: Double?, rangeEndAt: Double?, displayDate: String?, expiryOriginAt: Double?
     enum CodingKeys: String, CodingKey {
+        case eventSchema = "event_schema", deliveryState = "delivery_state", sourceType = "source_type", accountPlanKnown = "account_plan_known"
         case kind, status, confidence, targetAt = "target_at", expiresAt = "expires_at"
         case validUntil = "valid_until", publishedAt = "published_at"
         case timeRelation = "time_relation", planScope = "plan_scope", sourceTimeZone = "source_time_zone"
@@ -257,6 +292,7 @@ struct MenuAnnouncement: Decodable, Equatable {
         case rangeStartAt = "range_start_at", rangeEndAt = "range_end_at", displayDate = "display_date", expiryOriginAt = "expiry_origin_at"
     }
     var checkedURL: URL? {
+        if sourceAuthor == "openai", sourceType == "official_changelog", let text=canonicalSourceURL, text.range(of:"^https://learn\\.chatgpt\\.com/docs/changelog#[A-Za-z0-9_-]{1,120}$",options:.regularExpression) != nil { return URL(string:text) }
         guard let text = canonicalSourceURL, let author = sourceAuthor, let id = postID,
               author.range(of: "^[A-Za-z0-9_]{1,15}$", options: .regularExpression) != nil,
               id.range(of: "^[0-9]{5,24}$", options: .regularExpression) != nil,
@@ -267,18 +303,22 @@ struct MenuAnnouncement: Decodable, Equatable {
     func isActive(kind expected: String, at now: Date, schema: Int = 1) -> Bool {
         let stamp = now.timeIntervalSince1970
         guard ["quota_reset","reset_grant","reset_unspecified"].contains(kind), kind == expected,
-              status == "pending", confidence == "explicit",
+              status == "pending", confidence == (schema == 3 && deliveryState == "possible" ? "tentative" : "explicit"),
+              (schema == 3 || !["possible","rolling"].contains(deliveryState ?? "expected")),
+              (schema != 3 || (eventSchema == 3 && deliveryState != nil && ["possible","expected","rolling"].contains(deliveryState!))),
+              (schema == 3 || sourceType != "official_changelog"),
               [expiresAt, validUntil, publishedAt].allSatisfy({ $0.isFinite }),
               0 < publishedAt, publishedAt <= stamp, stamp < validUntil,
               validUntil <= expiresAt, expiresAt <= publishedAt + 14 * 86400 else { return false }
         if schema == 1 { return targetAt.map { $0.isFinite && validUntil <= $0 && $0 == expiresAt } ?? false }
-        guard schema == 2, checkedURL != nil,
+        guard [2,3].contains(schema), checkedURL != nil,
               eventID?.range(of: "^[A-Za-z0-9:_-]{1,100}$", options: .regularExpression) != nil,
               revision?.range(of: "^[a-f0-9]{24}$", options: .regularExpression) != nil else { return false }
         if timeType == "exact" {
             return targetAt.map { $0.isFinite && validUntil <= $0 && $0 == expiresAt } == true && ["at","before"].contains(timeRelation)
         }
         guard targetAt == nil else { return false }
+        if schema == 3 && timeType == "window", let lo=rangeStartAt, let hi=rangeEndAt { return lo.isFinite && hi.isFinite && publishedAt<=lo && lo<hi && hi==expiresAt }
         if timeType == "unknown" {
             return expiryOriginAt.map { $0.isFinite && 0 < $0 && $0 <= publishedAt && expiresAt <= $0 + 86400 } ?? false
         }
@@ -292,4 +332,15 @@ struct MenuAnnouncement: Decodable, Equatable {
         }
         return false
     }
+}
+
+struct MenuResetObservation: Decodable {
+ struct Row: Decodable { let before: Int, after: Int; let at: Double }
+ let observations: [Row]
+ func detail(at now:Date=Date())->String? {
+  guard let row=observations.last, row.before>=0, row.after>row.before, row.after<=10000,
+        row.at.isFinite, row.at<=now.timeIntervalSince1970, now.timeIntervalSince1970-row.at<86400 else{return nil}
+  let f=DateFormatter();f.timeZone=TimeZone(identifier:"Asia/Shanghai");f.dateFormat="MM-dd HH:mm"
+  return "可用重置次数 \(row.before)→\(row.after) · \(f.string(from:Date(timeIntervalSince1970:row.at)))（不归因于特定预告）"
+ }
 }

@@ -33,6 +33,7 @@ from typing import Any, Callable, Iterator
 
 from . import news_model_limits
 from . import codex_announcement_schedule
+from .codex_public_events import DEFAULT_AUTHORS
 
 try:
     import fcntl  # type: ignore
@@ -98,7 +99,7 @@ DEFAULT_CONFIG = {
         "cloud_password": "cloud.password",
     },
     "codex_member": {},
-    "codex_announcements": copy.deepcopy(codex_announcement_schedule.DEFAULTS),
+    "codex_announcements": {**copy.deepcopy(codex_announcement_schedule.DEFAULTS), "authors": copy.deepcopy(DEFAULT_AUTHORS)},
     "apple_subscription": {"enabled": False},
     "panel_display": {
         "show_codex_credits": False,
@@ -1088,6 +1089,14 @@ def _upgrade_public_document(config: dict) -> dict:
     for audit but are not silently copied into the active v2 device policy.
     """
     out = copy.deepcopy(config)
+    announcements=out.get('codex_announcements')
+    if isinstance(announcements,dict) and announcements.get('authors') is None:
+        from .codex_public_events import DEFAULT_AUTHORS
+        authors=copy.deepcopy(DEFAULT_AUTHORS)
+        handle=announcements.get('target_handle','thsottiaux');ident=announcements.get('target_user_id','1953337039510003712')
+        if handle.lower()!='thsottiaux' or ident!='1953337039510003712':
+            authors=[dict(handle=handle,user_id=ident,trust='trusted',enabled=True,identity_evidence=[],reset_samples=[])]
+        announcements['authors']=authors
     for section in (out.get('news_digest'), (out.get('reserved') or {}).get('news')):
         if isinstance(section,dict) and type(section.get('max_calls_per_issue')) is int:
             section['max_calls_per_issue']=min(3,section['max_calls_per_issue'])
@@ -1183,11 +1192,11 @@ def _legacy_layers(legacy: dict) -> tuple[dict, dict, list[str]]:
     if not legacy:
         return normal, private, warnings
     known = {"wifi", "codex_member", "panel_display", "services", "cloud",
-             "deepseek_token_tracking", "news_digest"}
+             "deepseek_token_tracking", "news_digest", "codex_announcements"}
     unknown = sorted(set(legacy) - known)
     if unknown:
         warnings.append("legacy unmapped fields retained in original file: " + ", ".join(unknown))
-    for key in ("codex_member", "panel_display", "deepseek_token_tracking"):
+    for key in ("codex_member", "panel_display", "deepseek_token_tracking", "codex_announcements"):
         if isinstance(legacy.get(key), dict):
             value = copy.deepcopy(legacy[key])
             if key in ("codex_member", "deepseek_token_tracking") and value.get("valid_until_date") == "":

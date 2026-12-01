@@ -23,6 +23,10 @@ inline bool announcementToken(const char *v, int min, int max, bool numeric=fals
     return true;
 }
 inline bool announcementSource(JsonObjectConst event) {
+    if (!strcmp(event["source_type"] | "","official_changelog") && !strcmp(event["source_author"] | "","openai")) {
+        const char *url=event["canonical_source_url"] | ""; const char *prefix="https://learn.chatgpt.com/docs/changelog#";
+        return !strncmp(url,prefix,strlen(prefix)) && announcementToken(url+strlen(prefix),1,120) && !strchr(url+strlen(prefix),':');
+    }
     const char *author=event["source_author"] | "", *id=event["post_id"] | "", *url=event["canonical_source_url"] | "";
     if (!announcementToken(author,1,15) || strchr(author,':') || strchr(author,'-') || !announcementToken(id,5,24,true)) return false;
     char expected[128];
@@ -32,17 +36,23 @@ inline bool announcementSource(JsonObjectConst event) {
     return !strcmp(expected,url);
 }
 inline bool codexAnnouncementValid(JsonObjectConst e,const char *kind,int schema,time_t now) {
-    if (!announcementKind(kind) || strcmp(e["kind"] | "",kind) || strcmp(e["status"] | "","pending") || strcmp(e["confidence"] | "","explicit")) return false;
+    const char *phase=e["delivery_state"] | "expected";
+    bool possible=!strcmp(phase,"possible"),rolling=!strcmp(phase,"rolling");
+    if (schema==3 && (!e["event_schema"].is<int>() || e["event_schema"].is<bool>() || e["event_schema"].as<int>()!=3 || !e["delivery_state"].is<const char *>())) return false;
+    if (!announcementKind(kind) || strcmp(e["kind"] | "",kind) || strcmp(e["status"] | "","pending") || strcmp(e["confidence"] | "",schema==3 && possible ? "tentative":"explicit")) return false;
+    if (schema<3 && (possible || rolling || !strcmp(e["source_type"] | "","official_changelog"))) return false;
+    if (schema==3 && !possible && !rolling && strcmp(phase,"expected")) return false;
     double target=announcementNumber(e["target_at"]),expiry=announcementNumber(e["expires_at"]),valid=announcementNumber(e["valid_until"]),published=announcementNumber(e["published_at"]);
     if (!isfinite(expiry) || !isfinite(valid) || !isfinite(published) || !(0<published && published<=now && now<valid && valid<=expiry && expiry<=published+14*86400)) return false;
     if (schema==1) return isfinite(target) && valid<=target && target==expiry;
-    if (schema!=2 || !announcementSource(e) || !announcementToken(e["event_id"] | "",1,100) || !announcementToken(e["revision"] | "",24,24,false,true)) return false;
+    if ((schema!=2 && schema!=3) || !announcementSource(e) || !announcementToken(e["event_id"] | "",1,100) || !announcementToken(e["revision"] | "",24,24,false,true)) return false;
     const char *type=e["time_type"] | "";
     if (!strcmp(type,"exact")) {
         const char *relation=e["time_relation"] | "";
         return isfinite(target) && valid<=target && target==expiry && (!strcmp(relation,"at") || !strcmp(relation,"before"));
     }
     if (!e["target_at"].isNull()) return false;
+    if (schema==3 && !strcmp(type,"window")) { double lo=announcementNumber(e["range_start_at"]),hi=announcementNumber(e["range_end_at"]);return isfinite(lo) && isfinite(hi) && published<=lo && lo<hi && hi==expiry; }
     if (!strcmp(type,"unknown")) {
         double origin=announcementNumber(e["expiry_origin_at"]);
         return isfinite(origin) && 0<origin && origin<=published && expiry<=origin+86400;
@@ -66,11 +76,11 @@ inline JsonObjectConst codexSelectedAnnouncement(JsonObjectConst ai,time_t now,b
     JsonObjectConst snap=ai["announcements"].as<JsonObjectConst>();
     if (!snap["schema_version"].is<int>() || snap["schema_version"].is<bool>() || !snap["enabled"].is<bool>() || !snap["enabled"].as<bool>()) return JsonObjectConst();
     int schema=snap["schema_version"];
-    if (schema==2) {
+    if (schema==2 || schema==3) {
         JsonObjectConst e=snap["selected_event"].as<JsonObjectConst>();const char *kind=e["kind"] | "";
-        if (strcmp(snap["target_author"] | "",e["source_author"] | "") || (!showReset && !strcmp(kind,"reset_grant")) || !codexAnnouncementValid(e,kind,2,now) || strcmp(snap["canonical_source_url"] | "",e["canonical_source_url"] | "")) return JsonObjectConst();
+        if (strcmp(snap["target_author"] | "",e["source_author"] | "") || (!showReset && !strcmp(kind,"reset_grant")) || !codexAnnouncementValid(e,kind,schema,now) || strcmp(snap["canonical_source_url"] | "",e["canonical_source_url"] | "")) return JsonObjectConst();
         JsonObjectConst row=snap[kind].as<JsonObjectConst>();
-        const char *keys[]={"kind","status","confidence","target_at","expires_at","valid_until","published_at","time_relation","time_type","event_id","revision","canonical_source_url","source_author","post_id","range_start_at","range_end_at","display_date","expiry_origin_at","plan_scope","source_time_zone"};
+        const char *keys[]={"kind","status","confidence","target_at","expires_at","valid_until","published_at","time_relation","time_type","event_id","revision","canonical_source_url","source_author","post_id","range_start_at","range_end_at","display_date","expiry_origin_at","plan_scope","source_time_zone","delivery_state","source_type","event_schema","account_plan_known"};
         for (const char *key:keys) if (e[key]!=row[key]) return JsonObjectConst();
         return e;
     }
@@ -114,17 +124,20 @@ inline bool codexNewsFooterText(JsonObjectConst ai, time_t now, bool showReset,
     JsonObjectConst e=codexSelectedAnnouncement(ai,now,showReset);
     if (e.isNull()) return false;
     const char *verb=!strcmp(e["kind"] | "","reset_grant") ? "发放" : "重置";
-    double target=announcementNumber(e["target_at"]);
+    const char *phase=e["delivery_state"] | "expected";
+    const char *heading=!strcmp(phase,"possible") ? "可能" : !strcmp(phase,"rolling") ? "正在" : "预计";
+    bool window=!strcmp(e["time_type"] | "","window");
+    double target=announcementNumber(e[window ? "range_start_at":"target_at"]);
     if (isfinite(target)) {
         char stamp[24]; struct tm t={}; time_t beijing=(time_t)target+8*3600;
         if (!gmtime_r(&beijing,&t)) return false;
         strftime(stamp,sizeof(stamp),"%m-%d %H:%M",&t);
-        snprintf(out,cap,"Codex 预计 %s %s%s",stamp,
-                 !strcmp(e["time_relation"] | "before","at") ? "" : "前",verb);
+        snprintf(out,cap,"Codex %s %s %s%s",heading,stamp,
+                 window ? "起" : !strcmp(e["time_relation"] | "before","at") ? "" : "前",verb);
     } else {
         const char *date=e["display_date"] | "";
-        if (date[0]) snprintf(out,cap,"Codex 预计%s · %s，时间待定",verb,date+5);
-        else snprintf(out,cap,"Codex 预计%s · 时间待定",verb);
+        if (date[0]) snprintf(out,cap,"Codex %s%s · %s，时间待定",heading,verb,date+5);
+        else snprintf(out,cap,"Codex %s%s · %s",heading,verb,!strcmp(phase,"rolling") ? "分批到账" : "时间待定");
     }
     return out[0]!=0;
 }

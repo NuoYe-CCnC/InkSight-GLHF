@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime
 from . import state_store, automation_schedule, codex_announcement_parser as parser
 from .codex_announcement_time import parse_time
+from .codex_public_events import trusted
 
 STATE_FILE = state_store.state_path('codex_announcement_analysis.json')
 VERSION = 'public-events-v1'
@@ -49,10 +50,14 @@ def _prune(s, cfg, now):
             reason='already_processed'
         elif newest.get(q.get('post_id'))!=q['hash']:
             reason='superseded_public_context'
-        elif not focus or any(p.get('author')!=cfg['target_handle'].lower() or p.get('author_id')!=cfg['target_user_id'] for p in posts):
+        elif not focus or any(not trusted(p,cfg) for p in posts):
             reason='different_public_target'
+        elif parser._completed(focus['text']) and not parser._FUTURE.search(focus['text'].lower()):
+            reason='historical_completion_not_future'
         elif re.search(r'\b(?:I demand a banked reset|fellow resetters)\b',focus['text'],re.I):
             reason='request_or_model_update_not_a_grant'
+        elif re.search(r'\b(?:average|median|historical estimate|prediction)\b',focus['text'],re.I) and not re.search(r'\bwe\s+(?:will|are going to)\s+(?:grant|give|issue|reset|refill|distribute)\b',focus['text'],re.I):
+            reason='aggregate_prediction_not_announcement'
         else:
             chain=[];seen=set();p=focus
             while p and p['id'] not in seen and len(chain)<5:
@@ -91,36 +96,13 @@ def prune_queue(cfg, now=None):
         return dict(before=before,pending=len(s['queue']),retired=before-len(s['queue']))
 
 def enqueue(posts, cfg, now):
-    """Hash complete public context. Never filter banked/replies through old _kinds."""
+    """Independent same-author reply chains; neighbouring events never re-key a job."""
+    from . import codex_announcement_jobs as jobs
     with state_store.file_lock(STATE_FILE, operation='analysis-job'):
-        s = _state()
-        values=sorted((p for p in posts.values() if p.get('author')==cfg['target_handle'].lower()
-                       and p.get('author_id')==cfg['target_user_id'] and 0<=now-p['published_at']<=14*86400),key=lambda p:(p['published_at'],int(p['id'])))
-        by_id={p['id']:p for p in values}
-        for post in values:
-            context=[];parent=post;seen=set()
-            while parent and parent['id'] not in seen and len(context)<5:
-                context.insert(0,parent);seen.add(parent['id']);parent=by_id.get(parent.get('parent_id'))
-            if not any(re.search(r'bank|reset|credit|quota|rate.limit|limit|window',p['text'],re.I) for p in context):
-                continue
-            # Adjacent public own-author series context, not private account state.
-            for candidate in values:
-                if candidate['id'] not in seen and abs(candidate['published_at']-post['published_at'])<=3*86400 and re.search(r'\bday\s*\d+\s*/|banked',candidate['text'],re.I):
-                    context.append(candidate);seen.add(candidate['id'])
-                    if len(context)>=8:break
-            public=[{k:p.get(k) for k in ('id','text','published_at','url','author','author_id','parent_id')} for p in sorted(context,key=lambda p:(p['published_at'],int(p['id'])))]
-            raw=json.dumps(public,ensure_ascii=False,sort_keys=True)
-            # Identical neighbouring context can have different focus posts;
-            # retiring a joke must never retire its neighbour's actual plan.
-            digest=hashlib.sha256((VERSION+SYSTEM+post['id']+raw).encode()).hexdigest()
-            if digest in s['processed'] or any(q['hash']==digest for q in s['queue']):
-                continue
-            s['queue'].append(dict(hash=digest,posts=public,queued_at=now,post_id=post['id']))
+        s=_state();jobs.enqueue(s,posts,cfg,now)
         _prune(s,cfg,now)
-        for q in s['queue'][:-32]:_disposition(s,q,'superseded','bounded_queue_capacity',now)
-        s['queue']=s['queue'][-32:]
-        s['processed']=dict(list(s['processed'].items())[-400:])
         state_store.write_json(STATE_FILE,s)
+
 
 def validate_output(body, posts, now):
     """Literal field evidence, verified own author and program-derived time only."""
@@ -132,27 +114,36 @@ def validate_output(body, posts, now):
         post=by_id.get(event.get('post_id'));root=by_id.get(event.get('root_post_id'))
         if not post or not root or post['author_id']!=root['author_id'] or not 0<=post['published_at']-root['published_at']<=14*86400:
             raise ValueError('unverified_event_source')
+        ancestors=set();cursor=post
+        while cursor and cursor['id'] not in ancestors and len(ancestors)<5:
+            if cursor['author_id']!=post['author_id'] or cursor['author']!=post['author']:break
+            ancestors.add(cursor['id']);cursor=by_id.get(cursor.get('parent_id'))
+        ancestors.add(root['id'])  # Root relation is independently checked below.
         if event.get('kind') not in {'quota_reset','reset_grant','reset_unspecified'} or event.get('status') not in {'future','partial','fulfilled','retracted','delayed','uncertain'}:
             raise ValueError('invalid_event_semantics')
         if re.search(r'\b(?:I demand|please|could you|fellow resetters)\b',post['text'],re.I):
             continue
+        if re.search(r'\b(?:average|median|historical estimate|prediction)\b',post['text'],re.I) and not re.search(r'\bwe\s+(?:will|are going to)\s+(?:grant|give|issue|reset|refill|distribute)\b',post['text'],re.I):continue
+        if event['status'] in {'future','partial'} and parser._completed(post['text']) and not parser._FUTURE.search(post['text'].lower()):
+            raise ValueError('historical_completion_not_future')
         evidence=event.get('evidence')
         if not isinstance(evidence,dict) or not {'kind','status'}<=set(evidence):raise ValueError('missing_field_evidence')
         for key,value in evidence.items():
             source=by_id.get(value.get('post_id')) if isinstance(value,dict) else None
             quote=value.get('quote') if isinstance(value,dict) else None
-            if not source or not isinstance(quote,str) or not quote or len(quote)>1200 or quote not in source['text']:
+            if (not source or source['author_id']!=post['author_id'] or source['author']!=post['author'] or source['id'] not in ancestors
+                    or not isinstance(quote,str) or not quote or len(quote)>1200 or quote not in source['text']):
                 raise ValueError('nonliteral_field_evidence')
         if event.get('time_text') and ('time' not in evidence or event['time_text'] not in by_id[evidence['time']['post_id']]['text']):raise ValueError('unsupported_time')
         if event.get('count') is not None:
             if type(event['count']) is not int or not 0<=event['count']<=100 or 'count' not in evidence:raise ValueError('unsupported_count')
             quote=evidence['count']['quote'].lower()
-            numbers={int(v) for v in re.findall(r'\b\d+\b',quote)}
-            numbers.update(n for word,n in {'one':1,'two':2,'three':3,'four':4}.items() if re.search(r'\b'+word+r'\b',quote))
+            counts=re.findall(r'\b(a|an|one|two|three|four|\d{1,3})\s+(?:(?:extra|additional)\s+)?(?:banked\s+resets?|reset\s+credits?|manual\s+resets?)\b',quote)
+            numbers={int(word) if word.isdigit() else {'a':1,'an':1,'one':1,'two':2,'three':3,'four':4}[word] for word in counts}
             if event['count'] not in numbers:raise ValueError('count_not_literal')
         plans=event.get('plans',[])
-        if not isinstance(plans,list) or any(p not in {'free','plus','pro','business','enterprise','edu','all'} for p in plans) or (plans and 'plans' not in evidence):raise ValueError('unsupported_scope')
-        if plans and not set(plans)<=set(parser._plans(by_id[evidence['plans']['post_id']]['text'])):raise ValueError('scope_not_verified')
+        if not isinstance(plans,list) or any(p not in {'go','free','plus','pro','business','enterprise','edu','all'} for p in plans) or (plans and 'plans' not in evidence):raise ValueError('unsupported_scope')
+        if plans and not set(plans)<=set(parser._plans(evidence['plans']['quote'])):raise ValueError('scope_not_verified')
         ids=event.get('related_post_ids',[])
         if not isinstance(ids,list) or any(i not in by_id for i in ids):raise ValueError('unverified_relation')
         chain=[];seen=set();parent=post
@@ -162,6 +153,8 @@ def validate_output(body, posts, now):
                          and re.search(r'next\s+(?:two|2)\s+days.{0,35}resets?.{0,35}banked',root['text'],re.I|re.S)
                          and post['published_at']-root['published_at']<=3*86400)
         if root['id'] not in seen and not banked_link:raise ValueError('unverified_event_root_relation')
+        if re.search(r"\b(?:will not|won['’]t|never|not going to)\b.{0,50}\b(?:banked|reset)|\b(?:no banked resets?|cancelled|canceled|withdrawn)\b",post['text'],re.I) and event['status'] not in {'retracted','fulfilled'}:
+            raise ValueError('negative_grant_not_future')
         status={'future':'pending','partial':'pending','fulfilled':'fulfilled','retracted':'retracted','delayed':'pending','uncertain':'uncertain'}[event['status']]
         # Future wording always defeats misleading aggregation/model completion labels.
         if re.search(r'\b(?:tomorrow|next\s+(?:two|2)\s+days|will|landing tomorrow|lands tomorrow)\b',post['text'],re.I) and status=='fulfilled':
@@ -194,9 +187,14 @@ def validate_output(body, posts, now):
     return out
 
 def current_revision(row, posts, cfg):
-    if row.get('source_author')!=cfg['target_handle'].lower() or not row.get('event_id','').startswith(cfg['target_user_id']+':'):
+    source=posts.get(row.get('post_id')) or {}
+    if row.get('status')=='pending' and parser._completed(source.get('text','')) and not parser._FUTURE.search(source.get('text','').lower()):return False
+    from .codex_public_events import authors,identity_ready
+    if not any(a['trust']=='trusted' and identity_ready(a) and row.get('source_author')==a['handle'] and row.get('event_id','').startswith(a['user_id']+':') for a in authors(cfg)):
         return False
     if any(ident not in posts for ident in row.get('evidence',{}).get('post_ids',[])):
+        return False
+    if any(posts[ident].get('author')!=row.get('source_author') or not row.get('event_id','').startswith(posts[ident].get('author_id','!')+':') for ident in row.get('evidence',{}).get('post_ids',[])):
         return False
     for field in row.get('field_sources',{}).values():
         if not isinstance(field,dict) or not isinstance(field.get('quote'),str) or field['quote'] not in (posts.get(field.get('post_id')) or {}).get('text',''):
@@ -240,107 +238,15 @@ def _cost(usage, now):
 
 
 def _process_one(cfg, now=None, caller=None):
+    import sys
+    from . import codex_announcement_jobs as jobs
     live_clock=now is None
     now=time.time() if now is None else now
     with state_store.file_lock(STATE_FILE,operation='analysis-job'):
         s=_state()
-        if _prune(s,cfg,now):state_store.write_json(STATE_FILE,s)
-        if not cfg.get('analysis_enabled',False) or not s['queue'] or now<s.get('next_allowed_at',0):
-            return {'analyzed':False}
-        s['queue']=[q for q in s['queue'] if all(p.get('author')==cfg['target_handle'].lower() and p.get('author_id')==cfg['target_user_id'] for p in q.get('posts',[]))]
-        if not s['queue']:
-            state_store.write_json(STATE_FILE,s);return {'analyzed':False,'reason':'different_public_target'}
-        key=_key()
-        if not key:
-            s['last_result']='rules_only_missing_news_key';state_store.write_json(STATE_FILE,s);return {'analyzed':False,'reason':'missing_news_key'}
-        fingerprint=hashlib.sha256(key.encode()).hexdigest()
-        if s.get('auth_blocked') and s.get('key_fingerprint')==fingerprint:
-            return {'analyzed':False,'reason':'model_authorization_required'}
-        if s.get('key_fingerprint')!=fingerprint:
-            s['auth_blocked']=False
-        s['key_fingerprint']=fingerprint
-        batches=[];public=[]
-        for q in s['queue']:
-            candidate={p['id']:p for p in public+q['posts']}
-            trial=list(candidate.values())
-            user=json.dumps({'public_posts':trial},ensure_ascii=False,separators=(',',':'))
-            if len(SYSTEM.encode())+len(user.encode())>MAX_INPUT_BYTES:
-                if not batches:
-                    s['oversized_contexts']=(s.get('oversized_contexts',[])+[q['hash']])[-32:]
-                    continue
-                break
-            batches.append(q);public=trial
-            # Union identical/overlapping contexts within the same byte budget.
-            # The bounded queue already caps the number of bookkeeping items.
-        if not batches:
-            s.update(last_result='context_exceeds_input_budget',next_allowed_at=now+10800)
-            state_store.write_json(STATE_FILE,s)
-            return {'analyzed':False,'reason':'context_exceeds_input_budget'}
-        messages=[{'role':'system','content':SYSTEM},{'role':'user','content':json.dumps({'public_posts':public},ensure_ascii=False,separators=(',',':'))}]
-        s['last_attempt_at']=now
-        s['next_allowed_at']=now+900  # Crash-safe lease before paid I/O.
-        call_id=uuid.uuid4().hex
-        from .deepseek_activity import reserve_automatic_call,settle_automatic_call
-        reserve_automatic_call('announcements|'+batches[0]['hash'],call_id,0.03,now=int(now))
-        state_store.write_json(STATE_FILE,s)
-        try:
-            response=(caller or _call)(messages,key)
-            finished=time.time() if live_clock else now
-            if not isinstance(response,dict):raise ValueError('invalid_model_response')
-            usage=response.get('usage') or {}
-            if not isinstance(usage,dict):raise ValueError('invalid_actual_usage')
-            if any(type(usage.get(k)) is not int or usage[k]<0 for k in ('prompt_tokens','completion_tokens')):
-                raise ValueError('missing_actual_usage')
-            bill=_cost(usage,now)
-            from .deepseek_token_tracker import record_usage
-            record_usage(usage,source='announcements',at=finished)
-            settle_automatic_call(call_id,bill['cost_cny'],now=int(finished))
-            s['usage']=(s['usage']+[dict(at=finished,call_started_at=now,call_id=call_id,model_requested='deepseek-flash',model_returned=str(response.get('model') or '')[:80],thinking_requested='disabled',input_message_bytes=len(json.dumps(messages,ensure_ascii=False).encode()),usage=usage,**bill)])[-120:]
-            choices=response.get('choices')
-            if not isinstance(choices,list) or not choices or not isinstance(choices[0],dict):raise ValueError('invalid_model_choices')
-            if usage['prompt_tokens']>6000 or usage['completion_tokens']>MAX_OUTPUT_TOKENS:raise ValueError('provider_usage_exceeded_limit')
-            choice=choices[0]
-            if choice.get('finish_reason')!='stop':raise ValueError('model_truncated_or_incomplete')
-            message=choice.get('message')
-            if not isinstance(message,dict):raise ValueError('invalid_model_message')
-            content=message.get('content')
-            if not isinstance(content,str) or not content.strip():raise ValueError('model_blank')
-            revisions=validate_output(json.loads(content),public,now)
-            hashes={q['hash'] for q in batches}
-            for h in hashes:s['processed'][h]=now
-            for q in batches:_disposition(s,q,'processed','validated_model_result',finished)
-            s['queue']=[q for q in s['queue'] if q['hash'] not in hashes]
-            # Event identity, not polling time, controls replacement/display.
-            combined={r['event_id']:r for r in s.get('revisions',[]) if r.get('expires_at',0)>now or now-r['published_at']<14*86400}
-            for row in revisions:
-                old=combined.get(row['event_id'])
-                if not old or row['published_at']>=old['published_at']:combined[row['event_id']]=row
-            s.update(revisions=list(combined.values())[-100:],last_success_at=finished,last_result='success',failures=0,next_allowed_at=finished+900 if s['queue'] else 0,
-                     publication={'state':'pending','revision_hash':hashlib.sha256(json.dumps(list(combined.values()),sort_keys=True).encode()).hexdigest()})
-            state_store.write_json(STATE_FILE,s)
-            return dict(analyzed=True,ok=True,usage=usage,bill=bill,events=len(revisions))
-        except (urllib.error.URLError,TimeoutError,OSError,ValueError,TypeError,KeyError) as error:
-            status=getattr(error,'code',None);failures=s.get('failures',0)+1
-            finished=time.time() if live_clock else now
-            if status in {400,401,403,404,413,422,429}:
-                from .deepseek_activity import cancel_automatic_call
-                try:cancel_automatic_call(call_id,now=int(finished))
-                except (state_store.StateStoreError,OSError,ValueError,TypeError):s['accounting_warning']='no_charge_reservation_release_pending'
-            wait=automation_schedule.retry_wait(failures)
-            if status in {401,403}:s['auth_blocked']=True
-            if status==429:
-                from .codex_announcement_network import retry_seconds
-                wait=max(wait,retry_seconds(error.headers.get('Retry-After'),now))
-            # A repeatable schema/evidence error must not poison the queue forever.
-            if isinstance(error,(ValueError,TypeError,KeyError)) and not isinstance(error,urllib.error.URLError):
-                for q in batches:
-                    q['invalid_attempts']=q.get('invalid_attempts',0)+1
-                    if q['invalid_attempts']>=3:
-                        _disposition(s,q,'needs_review','repeated_invalid_model_result',finished)
-                s['queue']=[q for q in s['queue'] if q['hash'] not in s['processed']]
-            s.update(failures=failures,next_allowed_at=finished+wait,last_result='model_http_'+str(status) if status else 'model_invalid_or_unavailable')
-            state_store.write_json(STATE_FILE,s)
-            return dict(analyzed=True,ok=False,reason=s['last_result'])
+        _prune(s,cfg,now)
+        return jobs.process(s,cfg,now,live_clock,caller,sys.modules[__name__])
+
 
 def process_one(cfg, now=None, caller=None):
     try:
@@ -352,7 +258,7 @@ def process_one(cfg, now=None, caller=None):
 def snapshot():
     try:
         s=_state()
-        return {k:s.get(k) for k in ('revisions','last_attempt_at','last_success_at','last_result','next_allowed_at','usage','publication','auth_blocked','dispositions')}|{'pending':len(s['queue'])}
+        return {k:s.get(k) for k in ('revisions','last_attempt_at','last_success_at','last_result','next_allowed_at','usage','publication','auth_blocked','dispositions','attempts','budgets','job_migration','shared_backoff_until','last_local_reevaluation_at')}|{'pending':len(s['queue'])}
     except state_store.StateStoreError:
         return dict(revisions=[],pending=0,last_result='state_unavailable')
 

@@ -144,6 +144,11 @@ def collect(previous, cfg, now, *, requester=None, allow_retry=True, checkpoint=
                 if delay>0:row.update(state='robots_cooldown');continue
             stage='page';text=requester(name,page,cfg.get('auxiliary_timeout_seconds',6))
             stage='parse';found=extract(text,cfg['target_handle'],cfg.get('auxiliary_max_links',8))
+            first_seen=dict(row.get('link_first_seen') or {})
+            previous=set(first_seen)
+            for ident in found['post_ids']:first_seen.setdefault(ident,now)
+            row.update(link_first_seen=dict(list(first_seen.items())[-100:]),
+                       new_links=len(set(found['post_ids'])-previous),duplicate_links=len(set(found['post_ids'])&previous))
             row.update(found,state='current' if found['post_ids'] else 'no_links',last_success_at=now,failures=0,
                        retry_cycle=None,last_http_status=200,last_error=None)
         except DiscoveryError as error:
@@ -174,3 +179,34 @@ def diagnostics(previous,cfg):
                   'source_url':'https://'+host+page,
                   **(previous or {}).get(name,{})}
             for name,(host,page) in SITES.items()}
+
+
+def retire_originals(state,posts,cfg,now):
+    """Retire verification work, not public events. ID time is a labeled hint.
+
+    Enable its use only after independently collected primary publication times
+    agree for this author; it never populates an event publication/date field.
+    """
+    def hint(ident):
+        try:
+            if not re.fullmatch(r'[0-9]{16,24}',str(ident)):return None
+            value=((int(ident)>>22)+1288834974657)/1000
+            return value if 1288834974<value<=now+2 else None
+        except (ValueError,TypeError,OverflowError):return None
+    verified=[p for p in sorted(posts.values(),key=lambda p:p.get('published_at',0),reverse=True)
+              if p.get('author')==cfg['target_handle'] and p.get('author_id')==cfg['target_user_id']][:8]
+    agree=[p for p in verified if hint(p['id']) is not None and abs(hint(p['id'])-p['published_at'])<2]
+    use_hint=len(agree)>=2 and len(agree)==len(verified)
+    pending=state.setdefault('pending_originals',{});retired=state.setdefault('retired_originals',[])
+    known={r['id'] for r in retired}
+    for ident,row in list(pending.items()):
+        t=hint(ident) if use_hint else None
+        old_hint=t is not None and now-t>cfg.get('max_post_age_days',7)*86400
+        expired_discovery=now-row.get('first_seen_at',now)>cfg.get('max_post_age_days',7)*86400
+        if ident in posts:pending.pop(ident);continue
+        if old_hint or expired_discovery or ident in known:
+            if ident not in known:
+                retired.append(dict(row,retired_at=now,reason='outside_verification_horizon',
+                    timestamp_hint=t,basis='validated_id_time_hint_not_primary_publication' if old_hint else 'discovery_age'))
+            pending.pop(ident)
+    state['retired_originals']=retired[-100:]

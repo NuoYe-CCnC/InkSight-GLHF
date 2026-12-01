@@ -203,10 +203,11 @@ def test_each_menu_open_has_a_new_document_path_and_versioned_assets(app):
             response = await c.get(first['entry_path'])
             assert response.status_code == 200
             assert response.headers['x-inksight-ui'] == 'desktop-session-v2'
+            assert '/static/manager/runtime-overview.js?v=' in response.text
             assert response.headers['cache-control'] == 'no-store'
             assert 'id="loginForm"' not in response.text and 'root' not in response.text
             assets = re.findall(r'/static/manager/[^" ]+\?v=[0-9a-f]{16}', response.text)
-            assert len(assets) == 3
+            assert len(assets) == 4
             for asset in assets:
                 # This small fixture has no static mount; production does.
                 assert '?' in asset

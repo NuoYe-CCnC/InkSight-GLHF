@@ -65,6 +65,8 @@ async def automation_next(request: Request):
     authorize(request)
     from core import apple_subscription, codex_announcements
     body = await request.json()
+    from core.runtime_overview import report_native
+    report_native(body)
     await run_in_threadpool(apple_subscription.report_permission, body.get('accessibility_trusted') is True)
     job = await run_in_threadpool(apple_subscription.claim)
     return {'apple_job': job, 'apple': await run_in_threadpool(apple_subscription.status),

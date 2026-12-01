@@ -501,7 +501,7 @@ bool renderAiPanel(const JsonDocument &doc) {
     const JsonObjectConst forecast = codexSelectedAnnouncement(ai, forecastNow, showReset);
     const bool hasForecast = !forecast.isNull();
     forecastKind = forecast["kind"] | "";
-    const double forecastNumber = announcementNumber(forecast["target_at"]);
+    const double forecastNumber = announcementNumber(forecast[!strcmp(forecast["time_type"] | "","window") ? "range_start_at":"target_at"]);
 
     char s[160];
     const int cnyX0 = 24, codexRight = 461, dsLeft = 500, pageRight = 778;
@@ -584,17 +584,19 @@ bool renderAiPanel(const JsonDocument &doc) {
     }
     if (hasForecast) {
         const char *verb = !strcmp(forecastKind,"reset_grant") ? "发放" : "重置";
+        const char *phase=forecast["delivery_state"] | "expected";
+        const char *heading=!strcmp(phase,"possible") ? "可能" : !strcmp(phase,"rolling") ? "正在" : "预计";
         if (isfinite(forecastNumber)) {
             char md[24]; fmtMdHm((time_t)forecastNumber, md, sizeof(md));
             const char *relation = forecast["time_relation"] | "before";
-            snprintf(s, sizeof(s), "%s %s%s", md, strcmp(relation,"at") ? "前" : "", verb);
-            panelDrawTextRight(F_LABEL(), "预计", codexRight, 225);
+            snprintf(s, sizeof(s), "%s %s%s", md, !strcmp(forecast["time_type"] | "","window") ? "起" : strcmp(relation,"at") ? "前" : "", verb);
+            panelDrawTextRight(F_LABEL(), heading, codexRight, 225);
         } else {
-            char title[32]; snprintf(title,sizeof(title),"预计%s",verb);
+            char title[32]; snprintf(title,sizeof(title),"%s%s",heading,verb);
             panelDrawTextRight(F_LABEL(),title,codexRight,225);
             const char *date=forecast["display_date"] | "";
             if (strlen(date)==10) snprintf(s,sizeof(s),"%s，时间待定",date+5);
-            else snprintf(s,sizeof(s),"时间待定");
+            else snprintf(s,sizeof(s),"%s",!strcmp(phase,"rolling") ? "分批到账":"时间待定");
         }
         drawRightFit(s,codexRight,256,codexRight-cnyX0-panelTextInkWidth(F_LABEL(),"7 日窗口")-16,F_LABEL());
     } else if (accountCount == 1) {

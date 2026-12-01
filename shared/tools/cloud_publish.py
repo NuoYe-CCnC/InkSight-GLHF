@@ -72,6 +72,27 @@ def record_announcement_snapshot(state,document,*,now,success=False):
     except (KeyError,TypeError):return
 
 
+def record_announcement_attempt(state,document,*,now,outcome):
+    """Actual publish attempts, separate from model sends and free re-evaluation."""
+    event=document.get('screen',{}).get('pages',{}).get('ai',{}).get('announcements',{}).get('selected_event')
+    if not isinstance(event,dict):return
+    ident,revision=event.get('event_id'),event.get('revision')
+    import re
+    if not isinstance(ident,str) or not re.fullmatch(r'[A-Za-z0-9:_-]{1,100}',ident) or not isinstance(revision,str) or not re.fullmatch(r'[a-f0-9]{24}',revision):return
+    rows=state.setdefault('_announcement_publish_attempts',{})
+    row=rows.setdefault(ident+':'+revision,dict(event_id=ident,revision=revision,upload_attempts=0,retry_attempts=0,failures=0,verified_readbacks=0))
+    if outcome=='started':
+        row['upload_attempts']+=1
+        if row.get('outstanding_failure'):row['retry_attempts']+=1
+        row['last_started_at']=now
+    elif outcome=='transport_failed':
+        row['failures']+=1;row['outstanding_failure']=True
+    elif outcome=='readback_verified':
+        row['verified_readbacks']+=1;row['outstanding_failure']=False;row['last_verified_at']=now
+    row.update(last_outcome=outcome,updated_at=now)
+    state['_announcement_publish_attempts']=dict(list(rows.items())[-100:])
+
+
 def load_state():
     try:
         with open(STATE_FILE, encoding="utf-8") as handle:
@@ -412,6 +433,7 @@ def publish_one(webdav: str, user: str, password: str, mac: str, payload: dict, 
         else:
             report['part_cleaned'] = True
         report['final_created'] = True
+        report['upload_completed_at'] = time.time()
         # 校验
         st, back = _webdav_request("GET", url, auth)
         if st != 200 or hashlib.sha256(back).hexdigest() != digest:
@@ -423,6 +445,7 @@ def publish_one(webdav: str, user: str, password: str, mac: str, payload: dict, 
                     pass
             raise RuntimeError("远端校验失败（哈希不匹配），已尝试保留旧文件")
         report['verified'] = True
+        report['readback_verified_at'] = time.time()
         return True
     except Exception as e:  # noqa: BLE001
         hint = _hint_for(getattr(e, "code", None), e)
@@ -530,6 +553,34 @@ def ble_notify(mac: str, broadcast_bin=None):
         print(f"[ble ] 广播失败: {e}")
 
 
+def adapt_device_document(document,mac):
+    import copy
+    import sys
+    sys.path.insert(0,os.path.join(os.path.dirname(__file__),'../backend'))
+    from core.codex_event_receipts import capability
+    from core.codex_public_events import for_capability
+    result=copy.deepcopy(document)
+    ai=result.get('screen',{}).get('pages',{}).get('ai',{})
+    snap=ai.get('announcements')
+    if not isinstance(snap,dict) or snap.get('schema_version',0)<3:return result
+    ai['announcements']=for_capability(snap,capability(mac))
+    screen=result['screen']
+    # Recompute visual keys from the projected pixels. Revisions and heartbeat
+    # times change transport only, never force an otherwise identical redraw.
+    from core.activity_signals import ai_visual_key,news_gold_visual_key
+    versions=screen.setdefault('versions',{})
+    versions['ai_visual_key']=ai_visual_key(ai)
+    versions['news_gold_visual_key']=news_gold_visual_key(ai,screen.get('pages',{}).get('news_gold',{}))
+    raw=json.dumps([(m['id'],m.get('widgets',[])) for m in screen.get('modules',[])],ensure_ascii=False,sort_keys=True,default=str)
+    meta={k:screen[k] for k in ('panels','versions','pages','layout_version','font_version','calendar','display_preferences','device_policy') if k in screen}
+    visual={k:meta.get(k) for k in ('layout_version','font_version','display_preferences')}
+    visual.update({k:versions.get(k) for k in ('ai_visual_key','news_gold_visual_key','calendar_key')})
+    visible=raw+'|visual:'+json.dumps(visual,ensure_ascii=False,sort_keys=True,default=str)
+    screen['payload_id']=hashlib.md5(visible.encode()).hexdigest()[:16]
+    screen['publish_id']=hashlib.sha256((visible+'|transport:'+json.dumps(meta,ensure_ascii=False,sort_keys=True,default=str)).encode()).hexdigest()[:20]
+    return result
+
+
 def _run_unlocked(config, once=False, dry_run=False, force=False):
     state = load_state()
     backend = config["backend"]
@@ -553,6 +604,12 @@ def _run_unlocked(config, once=False, dry_run=False, force=False):
         if combined is None:
             print(f"[skip] {mac} 无可用内容")
             continue
+        original_event=combined.get('screen',{}).get('pages',{}).get('ai',{}).get('announcements',{}).get('selected_event')
+        record_announcement_snapshot(state,combined,now=int(time.time()))
+        combined=adapt_device_document(combined,mac)
+        if original_event:
+            projection=combined.get('screen',{}).get('pages',{}).get('ai',{}).get('announcements',{})
+            state.setdefault('_announcement_projection',{})[mac]=dict(at=int(time.time()),event_id=original_event.get('event_id'),revision=original_event.get('revision'),projected=bool(projection.get('selected_event')),reason=projection.get('compatibility_reason'))
         record_announcement_snapshot(state,combined,now=int(time.time()))
         pid = payload_id(combined)
         pubid = publication_id(combined)
@@ -560,7 +617,11 @@ def _run_unlocked(config, once=False, dry_run=False, force=False):
             print(f"[same] {mac} publication_id 未变，跳过上传")
             continue
         combined["ts"] = int(time.time())  # 上传时刻：设备端活跃/休眠判定的时间源
-        ok = publish_one(webdav, user, password, mac, combined, dry_run=dry_run)
+        transport_receipt={}
+        if not dry_run:
+            record_announcement_attempt(state,combined,now=time.time(),outcome='started');save_state(state)
+        ok = publish_one(webdav, user, password, mac, combined, dry_run=dry_run,receipt=transport_receipt)
+        if not dry_run:record_announcement_attempt(state,combined,now=time.time(),outcome='readback_verified' if ok else 'transport_failed')
         if ok:
             if dry_run:
                 # A simulated upload is never a successful publication receipt.
@@ -572,6 +633,8 @@ def _run_unlocked(config, once=False, dry_run=False, force=False):
             published = _strip_sensitive(combined)
             state.setdefault('_desktop_publications', {})[mac] = {
                 'last_success_at': combined['ts'], 'publish_id': pubid,
+                'upload_completed_at':transport_receipt.get('upload_completed_at'),
+                'readback_verified_at':transport_receipt.get('readback_verified_at'),
                 'document': published,
                 'document_sha256': hashlib.sha256(json.dumps(
                     published, ensure_ascii=False).encode('utf-8')).hexdigest()}

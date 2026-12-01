@@ -125,7 +125,11 @@ def activity_observed_at(ai: dict | None) -> int | None:
 
 def activity_key(ai: dict | None) -> str | None:
     snap = activity_snapshot(ai)
-    return 'v2:' + _digest(snap) if snap is not None else None
+    if snap is None:return None
+    # Available banked credits/expiry are displayed but are not user activity.
+    # A private count observation must not force a page switch or extra wake.
+    snap={k:v for k,v in snap.items() if k not in {'reset_credits_available','reset_expiry_list'}}
+    return 'v3:' + _digest(snap)
 
 
 def ai_visual_key(ai: dict | None, *, now=None) -> str:
@@ -188,7 +192,7 @@ def ai_visual_key(ai: dict | None, *, now=None) -> str:
     if events:
         visible["announcements"] = {k: {"minute": int(v["target_at"]) // 60 if v.get("target_at") is not None else None,
                                         "time_type": v.get("time_type","exact"), "display_date": v.get("display_date"),
-                                        "time_relation": v.get('time_relation','before')}
+                                        "time_relation": v.get('time_relation','before'), "delivery_state": v.get("delivery_state","expected"),"layout_schema":v.get('event_schema') or 2}
                                     for k, v in events.items()}
     return _digest(visible)
 

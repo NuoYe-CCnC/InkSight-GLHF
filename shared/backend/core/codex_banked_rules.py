@@ -32,6 +32,7 @@ def revisions(posts, now, series_records=()):
             if done<plan['completed']:
                 continue
             plan.update(completed=done,latest=post);plan['posts'].append(post)
+            plan.setdefault('first_rollout_at',post['published_at'])
         else:
             plan=plans[-1] if future and plans and plans[-1]['root']['id']==post['id'] else None
             if not plan and re.search(r'cancel|withdrawn|delay|postpon|completed|done',text,re.I):
@@ -48,6 +49,8 @@ def revisions(posts, now, series_records=()):
         if not plan:
             continue
         root=plan['root'];latest=plan['latest'];timing=plan['timing']
+        timing=dict(timing)
+        if plan.get('first_rollout_at'):timing['expiry_origin_at']=plan['first_rollout_at']
         ids=[p['id'] for p in plan['posts']]
         status=plan.get('terminal') or ('fulfilled' if plan['completed']==plan['total'] else 'pending' if timing['expires_at']>now else 'expired')
         rows.append(dict(post_id=latest['id'],root_id=root['id'],event_id=f"{root['author_id']}:{root['id']}",
@@ -55,6 +58,8 @@ def revisions(posts, now, series_records=()):
             source_url=latest['url'],source_author=latest['author'],published_at=latest['published_at'],original_published_at=root['published_at'],
             plans=[],excluded_plans=[],parser_version='banked-plan-v1',plan_scope='unspecified',confidence='explicit',
             kind='reset_grant',status=status,grant_count=plan['total']-plan['completed'],
+            event_schema=3 if plan['completed'] else 2,delivery_state='rolling' if plan['completed'] else 'expected',
+            event_phase=f"partial:{plan['completed']}/{plan['total']}" if plan['completed'] else 'expected',
             stages=[dict(ordinal=i,status='fulfilled' if i<=plan['completed'] else 'pending') for i in range(1,plan['total']+1)],
             related_post_ids=ids,field_sources={'kind':root['url'],'time':root['url'],'progress':latest['url']},
             evidence={'post_ids':ids,'text':latest['text'][:4000]},**timing))

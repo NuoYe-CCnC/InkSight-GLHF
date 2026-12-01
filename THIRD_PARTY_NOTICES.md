@@ -52,3 +52,7 @@ of all rights.
 Runtime use of third-party news feeds is governed separately. Release defaults
 disable every remote source; an operator must review current source terms before
 enabling one. See the phase 14 source policy and matrix.
+
+## Public reset replay excerpts
+
+`shared/backend/tests/fixtures/reset_v3/november_tibo.json` contains brief original-post excerpts by Tibo (@thsottiaux), preserved with original links and publication times solely for regression replay. The excerpts are third-party material, not project-authored GPL text; no profile, media, credentials or account data is bundled.

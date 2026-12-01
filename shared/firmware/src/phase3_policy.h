@@ -7,7 +7,7 @@
 // A schema migration establishes comparability, never claims usage changed.
 inline bool p3ActivitySchemaMigration(const char *previous, const char *incoming) {
     return previous && incoming && previous[0] && incoming[0] &&
-           ((strncmp(previous,"v2:",3)==0)!=(strncmp(incoming,"v2:",3)==0));
+           ((strncmp(previous,"v2:",3)==0 ? 2:strncmp(previous,"v3:",3)==0 ? 3:1)!=(strncmp(incoming,"v2:",3)==0 ? 2:strncmp(incoming,"v3:",3)==0 ? 3:1));
 }
 
 // Pure, host-testable phase-3 policy.  All times are Asia/Shanghai wall-clock

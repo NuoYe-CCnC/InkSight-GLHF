@@ -148,7 +148,7 @@ def _desktop_document():
     """
     index = _console_index_path()
     html = index.read_text(encoding="utf-8")
-    for name in ("manager.css", "desktop-entry.js", "manager.js"):
+    for name in ("manager.css", "desktop-entry.js", "manager.js", "runtime-overview.js"):
         digest = hashlib.sha256((index.parent / name).read_bytes()).hexdigest()[:16]
         html = html.replace(f'/static/manager/{name}"', f'/static/manager/{name}?v={digest}"')
     return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-InkSight-UI": "desktop-session-v2"})

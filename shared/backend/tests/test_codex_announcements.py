@@ -58,10 +58,12 @@ def test_explicit_two_kinds_and_no_account_mutation():
 ])
 def test_uncertain_negative_past_or_unscoped_posts_not_displayed(body, reason):
     events, rejected = parsed([post(body)])
-    if reason in {'timezone_missing_or_ambiguous','date_missing'}:
+    if 'might get reset credits' in body:
+        assert events['reset_grant']['delivery_state']=='possible'
+    elif reason in {'timezone_missing_or_ambiguous','date_missing'}:
         assert events and all(e['target_at'] is None and e['time_type']=='unknown' for e in events.values())
     else:assert not events
-    assert reason in [r["reason"] for r in rejected]
+    assert ("tentative_accepted" if "might get reset credits" in body else reason) in [r["reason"] for r in rejected]
 
 
 def test_retweet_quote_and_wrong_author_id_cannot_supply_scope():
@@ -158,6 +160,7 @@ def isolated(tmp_path,monkeypatch):
     a.configure_state_file(tmp_path/'announcements.json')
     config=copy.deepcopy(operator_config.DEFAULT_CONFIG)
     config['codex_announcements']['enabled']=True
+    config['codex_announcements']['authors']=None  # Exercise the legacy single-author migration boundary.
     monkeypatch.setattr(a,'_config',lambda:config)
     monkeypatch.setattr(a,'account_context',lambda cfg,now:{'account_present':True,'plan':'plus','plan_valid_until':now+86400,'remaining':80})
     monkeypatch.setattr(s,'mode_at',lambda config,now:'active' if 8<=datetime.fromtimestamp(now,BJ).hour<22 else 'night')
@@ -278,10 +281,10 @@ def test_multiple_deadlines_never_pick_first(body):
 def test_uncertain_parent_and_conditional_correction_do_not_create_or_revive():
     root=post('All Codex Plus users might get reset credits within two hours.')
     reply=post('Lands within three hours.',ident='1234567890000000002',parent=IDENT,stamp=NOW)
-    assert not parsed([root,reply])[0]
+    assert parsed([root,reply])[0]['reset_grant']['delivery_state']=='expected'
     root=post()
     reply['text']='Update: we might reset within three hours.'
-    assert not parsed([root,reply])[0]
+    assert parsed([root,reply])[0]['quota_reset']['delivery_state']=='possible'
 
 
 def test_06_failure_retries_after_trigger_grace_and_restart(isolated):
@@ -386,7 +389,7 @@ def test_scope_ttl_and_account_unknown_expire_without_network(isolated):
     assert a.snapshot(now=NOW,context=context)['quota_reset']['valid_until']==NOW+60
     assert not a.snapshot(now=NOW+60,context=context)['quota_reset']
     context['account_present']=False
-    assert not a.snapshot(now=NOW,context=context)['quota_reset']
+    assert a.snapshot(now=NOW,context=context)['quota_reset']  # Public announcements are separate from account presence.
 
 
 def test_edit_provenance_survives_unchanged_recheck(isolated):

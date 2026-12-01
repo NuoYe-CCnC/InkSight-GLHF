@@ -902,7 +902,9 @@ def render_ai_panel(p: Panel, fonts: dict, doc: dict, now: int) -> None:
         forecast_title,forecast_text=_announcement_view().display_lines(chosen)
         p.draw_right(F_LABEL,forecast_title,codex_right,225)
         available=codex_right-(cny_x0+p.ink_width(F_LABEL,'7 日窗口')+16)
-        forecast_font=F_LABEL if p.ink_width(F_LABEL,forecast_text)<=available else F_SMALL
+        forecast_font=next((font for font in (F_LABEL,F_SMALL,F_TINY) if p.ink_width(font,forecast_text)<=available),F_TINY)
+        if p.ink_width(forecast_font,forecast_text)>available:
+            forecast_text="数值过大"
         p.draw_right(forecast_font,forecast_text,codex_right,256)
     if len(account_rows) == 1:
         # 单额度版与左侧“剩余 / 7 日窗口”形成两行基线，字号也完全一致。

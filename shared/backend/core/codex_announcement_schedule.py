@@ -25,6 +25,10 @@ DEFAULTS = {
     "whenreset_enabled": False, "nextreset_enabled": False,
     "auxiliary_interval_minutes": 120, "auxiliary_timeout_seconds": 6,
     "auxiliary_max_links": 8,
+    "followup_enabled": True, "followup_start_delay_minutes": 15,
+    "followup_unknown_hours": 6, "source_request_budget": 12,
+    "original_fallback_enabled": False, "official_changelog_enabled": False,
+    "authors": None,
 }
 _TIME = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
@@ -36,7 +40,7 @@ def validate(config: dict, errors: list[str]) -> None:
         errors.append(prefix + ": expected object"); return
     if not isinstance(section.get("enabled"), bool):
         errors.append(prefix + ".enabled: expected true or false")
-    for key in ('whenreset_enabled','nextreset_enabled','analysis_enabled'):
+    for key in ('whenreset_enabled','nextreset_enabled','analysis_enabled','followup_enabled','original_fallback_enabled','official_changelog_enabled'):
         if not isinstance(section.get(key),bool): errors.append(prefix+'.'+key+': expected true or false')
     if not isinstance(section.get("target_handle"), str) or not re.fullmatch(r"[A-Za-z0-9_]{1,15}", section.get("target_handle", "")):
         errors.append(prefix + ".target_handle: expected public handle, no URL or @")
@@ -44,6 +48,7 @@ def validate(config: dict, errors: list[str]) -> None:
         errors.append(prefix + ".target_user_id: expected stable public numeric user id")
     ranges = {key: (10, 1440) for key in ("active_minutes", "light_minutes", "low_active_minutes", "low_light_minutes")}
     ranges.update(low_remaining_percent=(0, 100), near_window_minutes=(30, 720),
+                  followup_start_delay_minutes=(1,120),followup_unknown_hours=(1,24),source_request_budget=(4,20),
                   auxiliary_interval_minutes=(120,1440),auxiliary_timeout_seconds=(2,10),auxiliary_max_links=(1,12),
                   near_interval_minutes=(10, 120), urgent_window_minutes=(1, 120),
                   urgent_interval_minutes=(10, 60), overlap_hours=(1, 72),
@@ -55,6 +60,30 @@ def validate(config: dict, errors: list[str]) -> None:
         value = section.get(key)
         if type(value) is not int or not low <= value <= high:
             errors.append(f"{prefix}.{key}: expected integer {low}..{high}")
+    rows=section.get('authors')
+    if rows is not None:
+        if not isinstance(rows,list) or not 1<=len(rows)<=6:errors.append(prefix+'.authors: expected 1..6 authors')
+        else:
+            handles=set();ids=set()
+            for row in rows:
+                if (not isinstance(row,dict) or not re.fullmatch(r'[A-Za-z0-9_]{1,15}',str(row.get('handle','')))
+                    or not re.fullmatch(r'[0-9]{5,24}',str(row.get('user_id',''))) or row.get('trust') not in {'trusted','candidate'}
+                    or type(row.get('enabled')) is not bool):errors.append(prefix+'.authors: invalid identity');continue
+                if row['handle'].lower() in handles or row['user_id'] in ids:errors.append(prefix+'.authors: duplicate identity')
+                handles.add(row['handle'].lower());ids.add(row['user_id'])
+                if any(not isinstance(row.get(k,[]),list) or len(row.get(k,[]))>12 or any(not isinstance(u,str) or len(u)>2048 for u in row.get(k,[])) for k in ['identity_evidence','reset_samples']):
+                    errors.append(prefix+'.authors: expected up to 12 public evidence URLs');continue
+                from .codex_announcement_parser import canonical_source_url
+                from urllib.parse import urlsplit
+                for url in row.get('identity_evidence',[]):
+                    try:
+                        p=urlsplit(url)
+                        if p.scheme!='https' or p.username or p.password or p.port or p.query or p.fragment or not p.hostname:raise ValueError()
+                    except (ValueError,TypeError):errors.append(prefix+'.authors: unsafe identity evidence')
+                if row['trust']=='trusted' and row['handle'].lower()=='ajambrosino' and (not row.get('identity_evidence') or not row.get('reset_samples')):
+                    errors.append(prefix+'.authors: Andrew remains candidate until identity and first-hand reset samples are verified')
+                for url in row.get('reset_samples',[]):
+                    if not canonical_source_url(url,row['handle']):errors.append(prefix+'.authors: sample must match author')
     slots = section.get("night_slots")
     if (not isinstance(slots, list) or not 1 <= len(slots) <= 4
             or any(not isinstance(s, str) or not _TIME.fullmatch(s) for s in slots)
@@ -96,4 +125,11 @@ def relevant_slots(cfg, now):
 
 def decision(state, cfg, *, now, mode=None, remaining=None, events=None, manual=False):
     from .automation_schedule import announcement_due
-    return announcement_due(state, now, manual)
+    from .codex_event_followup import due
+    result=announcement_due(state, now, manual)
+    extra=due(state,cfg,now)
+    if extra and not result['due'] and not state.get('auth_blocked'):
+        at=max(extra['at'],state.get('next_allowed_at',0),state.get('inflight_until',0))
+        result['next_query_at']=min(result['next_query_at'],at) if result.get('next_query_at') else at
+        if now>=at:result.update(due=True,reason='event_followup',followup=extra)
+    return result

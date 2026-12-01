@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 @main
 enum DesktopNativeTest {
@@ -97,6 +98,77 @@ enum DesktopNativeTest {
         check(racing.label(at:now)=="36%")
         racing.accept(try quota(35,stamp:1100,expiry:2900)!,context:local(stamp:1100),at:now)
         check(racing.label(at:now)=="35%")
+        // Same real 7D boundary can alternate by one epoch second upstream.
+        func ctx(_ stamp:Double=1000,_ reset:Double?=5000,_ reason:String="current",_ id:String?="unit") -> MenuQuotaLocalContext {
+            .init(identity:id,stamp:stamp,reset:reset,valid:reason=="current",reason:reason,loginBoundary:900)
+        }
+        func withReset(_ percent:Int=36,_ stamp:Double=1000,_ reset:Double=5000,_ expiry:Double=2800) throws -> MenuQuota {
+            let body:[String:Any] = ["remaining_percent":percent,"last_success_at":stamp,"expires_at":expiry,"max_age_seconds":1800,"resets_at":reset]
+            return try decoder.decode(MenuQuota.self,from:JSONSerialization.data(withJSONObject:body))
+        }
+        var jitter=MenuQuotaStore()
+        jitter.accept(try withReset(),context:ctx(),at:now)
+        check(!jitter.observe(ctx(1100,5001),at:now));check(jitter.label(at:now)=="36%")
+        // Callback source already advanced: don't erase an otherwise valid number.
+        jitter.accept(try withReset(),context:ctx(1100,5001),at:now)
+        check(jitter.label(at:now)=="36%")
+        jitter.accept(try withReset(35,1100,5001,2900),context:ctx(1100,5001),at:now)
+        check(jitter.label(at:now)=="35%")
+        check(!jitter.observe(ctx(1100,5000),at:now));check(jitter.label(at:now)=="35%")
+        jitter.accept(try withReset(34,1101,5001,2901),context:ctx(1100,5001),at:Date(timeIntervalSince1970:1101))
+        check(jitter.label(at:now)=="35%")
+        check(jitter.cause=="source_stamp_changed")
+        // Tolerance is anchored; a sequence of tiny deltas cannot walk indefinitely.
+        check(jitter.observe(ctx(1100,5003),at:now));check(jitter.label(at:now)=="-")
+        check(jitter.state=="reset_changed")
+        jitter.accept(try withReset(0,1100,5003,2900),context:ctx(1100,5003),at:now)
+        check(jitter.label(at:now)=="0%")
+        // Read errors cannot renew a sample or bypass independently read identity.
+        for reason in ["cache_read_failed","health_read_failed"] {
+            let partial=ctx(1100,nil,reason)
+            check(!jitter.observe(partial,at:now));check(jitter.label(at:now)=="0%")
+            jitter.accept(try withReset(0,1100,5003,2900),context:partial,at:now)
+            check(jitter.label(at:now)=="0%")
+            jitter.transportFailed(context:partial,cause:"loopback_timeout",at:now)
+            check(jitter.label(at:now)=="0%")
+            check(!jitter.observe(ctx(1100,5003),at:now))
+        }
+        jitter.observe(ctx(1100,nil,"cache_read_failed","other"),at:now)
+        check(jitter.label(at:now)=="-")
+        var sleepy=MenuQuotaStore()
+        sleepy.accept(try withReset(),context:ctx(),at:now)
+        let awake=Date(timeIntervalSince1970:2800)
+        check(sleepy.observe(ctx(),at:awake));check(sleepy.label(at:awake)=="-")
+        sleepy.transportFailed(context:ctx(),cause:"loopback_timeout",at:awake)
+        check(sleepy.label(at:awake)=="-")
+        sleepy.accept(try withReset(34,2801,5000,4601),context:ctx(2801),at:Date(timeIntervalSince1970:2801))
+        check(sleepy.label(at:Date(timeIntervalSince1970:2801))=="34%")
+        check(!MenuQuotaStore.sameWindow(2800,2801,at:awake))
+        sleepy.observe(ctx(2801,5000,"identity_unknown",nil),at:awake)
+        check(sleepy.label(at:awake)=="-")
+        // Real loader: cache/health writes are independent. A lagging health success
+        // clock is diagnostic; invalid/missing windows and unreadable auth stay strict.
+        let fixture=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let state=fixture.appendingPathComponent("shared/backend/state")
+        try FileManager.default.createDirectory(at:state,withIntermediateDirectories:true)
+        defer { try? FileManager.default.removeItem(at:fixture) }
+        let auth=fixture.appendingPathComponent("auth.json")
+        func write(_ path:URL,_ body:[String:Any]) throws {
+            try JSONSerialization.data(withJSONObject:body).write(to:path,options:.atomic)
+        }
+        try write(auth,["tokens":["account_id":"fixture"]])
+        let identity=SHA256.hash(data:Data("fixture".utf8)).map {String(format:"%02x",$0)}.joined().prefix(20).description
+        let cache=state.appendingPathComponent("data_cache.json"),health=state.appendingPathComponent("codex_collector_health.json")
+        try write(cache,["groups":["ai.codex":["status":"fresh","last_success":1100,"value":["account_key":identity,"source":"mac","duration_minutes":10080,"used_percent":64,"resets_at":5000]]]])
+        try write(health,["last_success_at":1000,"last_attempt_at":1000])
+        check(MenuQuotaLocalContext.load(runtime:fixture,authURL:auth,at:now).valid)
+        try Data("{".utf8).write(to:health)
+        check(MenuQuotaLocalContext.load(runtime:fixture,authURL:auth,at:now).reason=="health_read_failed")
+        try write(health,["last_success_at":1000,"last_attempt_at":1000])
+        try Data("{".utf8).write(to:cache)
+        check(MenuQuotaLocalContext.load(runtime:fixture,authURL:auth,at:now).reason=="cache_read_failed")
+        try Data("{".utf8).write(to:auth)
+        check(MenuQuotaLocalContext.load(runtime:fixture,authURL:auth,at:now).reason=="identity_unknown")
         let base = URL(string: "http://127.0.0.1:18181")!
         let path = "/desktop/config/" + String(repeating: "a", count: 32)
         let ticket = String(repeating: "b", count: 43)  // Synthetic, no production capability.

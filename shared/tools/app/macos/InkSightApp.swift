@@ -5,7 +5,7 @@ import SwiftUI
 import ServiceManagement
 import ApplicationServices
 
-private let appVersion = "v0.1.0-test.23"
+private let appVersion = "v0.1.0-test.29"
 private let inkBlue = Color.primary
 
 @main
@@ -172,6 +172,7 @@ final class InkSightDesktopApp: NSObject, NSApplicationDelegate, NSWindowDelegat
         let quota = runtime.menuQuotaLabel
         if statusItem?.button?.title != " " + quota { statusItem?.button?.title = " " + quota }
         statusItem?.button?.setAccessibilityLabel("InkSight，Codex 七日剩余 " + quota)
+        runtime.recordMenuRendered(statusItem?.button?.title.trimmingCharacters(in: .whitespaces) ?? "unavailable")
         quotaItem.title = runtime.menuQuotaDetail
         quotaItem.isEnabled = false
         forecastMenu.refresh(link: runtime.menuForecastLink)
@@ -339,6 +340,12 @@ final class RuntimeManager: ObservableObject {
     private var quotaTask: URLSessionDataTask?
     private var quotaGeneration = MenuQuotaGeneration()
     private var quotaNextRead = Date.distantPast
+    private var quotaReadFailures = 0
+    private var quotaContextDiagnostic = ""
+    private var quotaPreviousContext: MenuQuotaLocalContext?
+    private var quotaRenderedDiagnostic = ""
+    private var quotaHTTPStatus: Int?
+    private var quotaHTTPOutcome = "not_read"
     private var quitting = false
 
     var menuQuotaLabel: String { backend == "运行正常" ? quotaStore.label() : "-" }
@@ -350,6 +357,7 @@ final class RuntimeManager: ObservableObject {
             label += "；上次确认 " + f.string(from:Date(timeIntervalSince1970:stamp)) + "，正在重试"
         }
         if let forecast = quotaStore.announcements?.detail() { label += "；" + forecast + "（实验）" }
+        if let observation = quota?.resetObservation?.detail() { label += "；" + observation }
         if let stamp = quota?.lastSuccessAt, stamp.isFinite, stamp > 0 {
             let formatter = DateFormatter(); formatter.dateFormat = "MM-dd HH:mm:ss"
             label += "（本机采集 " + formatter.string(from: Date(timeIntervalSince1970: stamp)) + "）"
@@ -427,7 +435,9 @@ final class RuntimeManager: ObservableObject {
             return
         }
         guard !quitting else { return }
-        automationPost("next", body: ["accessibility_trusted": AXIsProcessTrusted()]) { [weak self] reply in
+        automationPost("next", body: ["accessibility_trusted": AXIsProcessTrusted(),
+                                    "app_version": appVersion,
+                                    "app_build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""]) { [weak self] reply in
             guard let self, let reply else { return }
             let apple = reply["apple"] as? [String: Any] ?? [:]
             let notices = reply["announcements"] as? [String: Any] ?? [:]
@@ -465,7 +475,30 @@ final class RuntimeManager: ObservableObject {
     func beginQuit() { quitting = true; quotaGeneration.stop(); invalidateQuota() }
     func cancelQuit() { quitting = false; quotaGeneration.resume(); quotaNextRead = .distantPast }
 
-    private func localQuotaContext() -> MenuQuotaLocalContext { .load(runtime:runtimeURL) }
+    private func localQuotaContext() -> MenuQuotaLocalContext {
+        let context=MenuQuotaLocalContext.load(runtime:runtimeURL)
+        let previous=quotaPreviousContext
+        let identityChanged=previous.map { $0.identity != context.identity } ?? false
+        let signature="\(context.reset ?? 0)|\(context.stamp ?? 0)|\(context.valid)|\(context.reason)|\(identityChanged)"
+        if signature != quotaContextDiagnostic, let runtime=runtimeURL {
+            let path=runtime.appendingPathComponent("shared/backend/state/menu_quota_samples.json")
+            var rows=((try? Data(contentsOf:path)).flatMap {try? JSONSerialization.jsonObject(with:$0)}) as? [[String:Any]] ?? []
+            rows.append(["at":Date().timeIntervalSince1970,"reset":context.reset as Any? ?? NSNull(),"stamp":context.stamp as Any? ?? NSNull(),"valid":context.valid,"reason":context.reason,"identity_changed":identityChanged,"reset_changed":previous.map { $0.reset != context.reset } ?? false,"validity_changed":previous.map { $0.valid != context.valid } ?? false,"stamp_advanced":previous.map { (context.stamp ?? 0) > ($0.stamp ?? 0) } ?? false])
+            if let data=try? JSONSerialization.data(withJSONObject:Array(rows.suffix(300))) {try? data.write(to:path,options:.atomic)}
+            quotaContextDiagnostic=signature
+        }
+        quotaPreviousContext=context
+        return context
+    }
+    func recordMenuRendered(_ text: String) {
+        let signature="\(text)|\(quota?.lastSuccessAt ?? 0)|\(quotaStore.state)|\(quotaStore.cause ?? "none")"
+        guard signature != quotaRenderedDiagnostic, let runtime=runtimeURL else { return }
+        let path=runtime.appendingPathComponent("shared/backend/state/menu_quota_rendered.json")
+        var rows=((try? Data(contentsOf:path)).flatMap {try? JSONSerialization.jsonObject(with:$0)}) as? [[String:Any]] ?? []
+        rows.append(["at":Date().timeIntervalSince1970,"text":text,"stamp":quota?.lastSuccessAt as Any? ?? NSNull(),"state":quotaStore.state,"cause":quotaStore.cause ?? "none","http_status":quotaHTTPStatus as Any? ?? NSNull(),"http_outcome":quotaHTTPOutcome])
+        if let data=try? JSONSerialization.data(withJSONObject:Array(rows.suffix(300))) {try? data.write(to:path,options:.atomic)}
+        quotaRenderedDiagnostic=signature
+    }
     private func recordQuotaTransition() {
         let state=quotaStore.state
         guard state != quotaDiagnosticState, let runtime=runtimeURL else { return }
@@ -488,7 +521,7 @@ final class RuntimeManager: ObservableObject {
             UserDefaults.standard.set(mac, forKey: "deviceMac")
         }
         let local = localQuotaContext()
-        if quotaStore.observe(local) { quotaGeneration.invalidate(); quotaTask?.cancel(); quotaTask=nil }
+        if quotaStore.observe(local) { quotaGeneration.invalidate(); quotaTask?.cancel(); quotaTask=nil;quotaNextRead = .distantPast }
         recordQuotaTransition()
         guard !quitting, backend == "运行正常", backendProcess?.isRunning == true else {
             if quota != nil || quotaTask != nil { invalidateQuota() }
@@ -505,17 +538,28 @@ final class RuntimeManager: ObservableObject {
         quotaTask = URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             DispatchQueue.main.async {
                 guard let self, !self.quitting, self.backendProcess === process, self.backend == "运行正常" else { return }
+                // An obsolete completion must never clear or cancel a newer request.
+                guard self.quotaGeneration.accepts(generation) else { return }
                 let context=self.localQuotaContext()
-                if self.quotaStore.observe(context) { self.quotaGeneration.invalidate() }
-                guard self.quotaGeneration.accepts(generation) else { self.quotaTask=nil; return }
+                if self.quotaStore.observe(context) {
+                    self.quotaGeneration.invalidate();self.quotaTask=nil;self.quotaNextRead = .distantPast
+                    self.recordQuotaTransition();return
+                }
                 self.quotaTask = nil
+                self.quotaHTTPStatus=(response as? HTTPURLResponse)?.statusCode
                 if (response as? HTTPURLResponse)?.statusCode == 200, let data,
                    let value=try? JSONDecoder().decode(MenuQuota.self,from:data) {
+                    self.quotaHTTPOutcome=(value.lastSuccessAt ?? 0) != (context.stamp ?? 0) ? "source_stamp_changed":"decoded"
                     self.quotaStore.accept(value,context:context)
+                    self.quotaReadFailures=(self.quotaStore.current == nil || (value.lastSuccessAt ?? 0) != (context.stamp ?? 0)) && context.valid ? min(4,self.quotaReadFailures+1):0
+                    self.quotaNextRead=Date().addingTimeInterval(self.quotaReadFailures>0 ? min(15,pow(2,Double(self.quotaReadFailures))):15)
                 } else {
                     let status=(response as? HTTPURLResponse)?.statusCode
                     let cause=(error as NSError?)?.code == NSURLErrorTimedOut ? "loopback_timeout" : status.map { $0 != 200 ? "http_\($0)" : "decode_failed" } ?? "loopback_error"
+                    self.quotaHTTPOutcome=cause
                     self.quotaStore.transportFailed(context:context,cause:cause)
+                    self.quotaReadFailures=min(4,self.quotaReadFailures+1)
+                    self.quotaNextRead=Date().addingTimeInterval(min(15,pow(2,Double(self.quotaReadFailures))))
                 }
                 self.recordQuotaTransition()
             }

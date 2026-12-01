@@ -88,13 +88,13 @@
     },
     {
       "path": "README.en.md",
-      "size": 7176,
-      "sha256": "f492b08b154a7f801d0b0e1ed07162c7f6cdcec87aa6a4d13bb1c7bd336d6c74"
+      "size": 7731,
+      "sha256": "69bd8b722b53210ae511c893df25d7d4040dc750ca220a8ff2d5dd327da4c562"
     },
     {
       "path": "README.md",
-      "size": 6504,
-      "sha256": "e4238a427f3f094443921a8e45a401c0014e3458180b811c1deeee5c5939b5e9"
+      "size": 6984,
+      "sha256": "a873c24baea88feaf5a65fc27cab66935f4a6095adf49b0de8a74d421ab22101"
     },
     {
       "path": "SBOM.json",
@@ -104,12 +104,12 @@
     {
       "path": "SECURITY.md",
       "size": 2673,
-      "sha256": "c6bc493cea6d4a1ef3666104ac00698f5939df9485b4ff3fd179817cf9285bb3"
+      "sha256": "5c36b86b4684245f5d3d1d962b3181a348a86007b869a969f3ba8cdb7f702495"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
-      "size": 6509,
-      "sha256": "ca0bc90b7ea33e2fb8748d7e89292a8c6f3a871c3db14383c153f7b1c8d0a1f4"
+      "size": 6875,
+      "sha256": "a62bfedbcb5d1ff9597363f8a028b00ee1d16112e03b3e676ed8936306682d87"
     },
     {
       "path": "docs/APPLE_SUBSCRIPTION_AND_FORECASTS.zh-CN.md",
@@ -132,6 +132,16 @@
       "sha256": "f93686a343701e75c9e491084d2140a2e78b68e508657f051b0cf13ea698c4de"
     },
     {
+      "path": "docs/CODEX_FORECAST_V3.en.md",
+      "size": 5826,
+      "sha256": "7024f22d713b4920bcb7976fa759c9ef03636bf025f8797ff849226365de78dc"
+    },
+    {
+      "path": "docs/CODEX_FORECAST_V3.zh-CN.md",
+      "size": 7263,
+      "sha256": "07f775b5ff9fa1bb7f932d02ad8a95b42a36a725e069b846ec5de11df36c3dda"
+    },
+    {
       "path": "docs/CODEX_MULTISOURCE.zh-CN.md",
       "size": 3823,
       "sha256": "48e44426f98cf0cd4283ca5e0203b33242474823cb088209ad433d8686a4cc3b"
@@ -147,9 +157,14 @@
       "sha256": "b81c7dadca68c339c8faf876d6066f95a96ff6ea4417be85716b8edf631d58b9"
     },
     {
+      "path": "docs/DOWNLOAD.en.md",
+      "size": 1320,
+      "sha256": "8b07a7325707c8163816d4fe782f44fee0661d89b88c5f27ab781b7ddf97a71a"
+    },
+    {
       "path": "docs/DOWNLOAD.zh-CN.md",
-      "size": 3746,
-      "sha256": "4eacbe23a6211611236e54586d48db3a5e3b17b3395ff4ff1f074a45e3ab64c2"
+      "size": 3787,
+      "sha256": "556dd7bb525689a005d893a67d1d3a74adb3c518871d6ded127ec188d54c951b"
     },
     {
       "path": "docs/FIRMWARE_UPDATE_ROLLBACK.zh-CN.md",
@@ -213,8 +228,8 @@
     },
     {
       "path": "docs/README.md",
-      "size": 3125,
-      "sha256": "8d8c7f7209d9bcb54d8e33b8b7a43fef7abc5e7aeda45a12071e2d9c8b157759"
+      "size": 3384,
+      "sha256": "7dcf3abb0631ea3b7bd4c4eaab8281592768a03d8afd3bdf3d199e4e0468827a"
     },
     {
       "path": "docs/RELEASE_NOTES_DRAFT.en.md",
@@ -232,6 +247,16 @@
       "sha256": "cf40018d3e69ce6f67ddd29d022653c796338bb78d594e0b1f1733071e2dd9af"
     },
     {
+      "path": "docs/RUNTIME_OVERVIEW.en.md",
+      "size": 1867,
+      "sha256": "63e38f1b22c29811fff3635692abc1dd8c77788c3ed5d101ef5aaef1b89be2e1"
+    },
+    {
+      "path": "docs/RUNTIME_OVERVIEW.zh-CN.md",
+      "size": 2233,
+      "sha256": "a0a52dcd5eff023d8d6a34b0c7e08d87116e01b8c1afe70045a9fef69bd2d426"
+    },
+    {
       "path": "docs/SUPPORT_MATRIX.md",
       "size": 3640,
       "sha256": "61943b41fde2d4ddf8eaea2a5647a57d2da6fe1ed9ec433a4e5d08bbad640c22"
@@ -243,8 +268,8 @@
     },
     {
       "path": "docs/UPGRADE.zh-CN.md",
-      "size": 9331,
-      "sha256": "e3150eae34357ce26924f7a98445cde89d651aea9502e0fc904f4e72a7028f78"
+      "size": 10053,
+      "sha256": "7616d5e7fcd73e01ee79dcd699b150257d63f4c06b09a7ad58fdff8f6a48541a"
     },
     {
       "path": "docs/archive/README.md",
@@ -607,6 +632,26 @@
       "sha256": "953fd9e1342db35769e6a3b793c5a1bdd876aabebd2ac8b45fbe3c61333bf27d"
     },
     {
+      "path": "docs/releases/v0.1.0-test.28.en.md",
+      "size": 242,
+      "sha256": "796587fa88afb58079dbed31401a6fce77ba760284e4d6706f4f5eb22fe7b753"
+    },
+    {
+      "path": "docs/releases/v0.1.0-test.28.zh-CN.md",
+      "size": 214,
+      "sha256": "ab0dc83beb5dbb206a08d642a0e25a54a8220ed89c021f1d11d41b73fb105423"
+    },
+    {
+      "path": "docs/releases/v0.1.0-test.29.en.md",
+      "size": 3172,
+      "sha256": "57902e2129b955e402a54f796c3dbba4156a2efcc75c364263f4e2bc188690df"
+    },
+    {
+      "path": "docs/releases/v0.1.0-test.29.zh-CN.md",
+      "size": 3157,
+      "sha256": "dd371644ed8bb7214c99124f0fa12e5a43331d3da1d58c346c51c2313ac03dc0"
+    },
+    {
       "path": "docs/releases/v0.1.0-test.3.en.md",
       "size": 2546,
       "sha256": "3a832024bd920bde942f6b2ed367953a5bb1a929be48c1d63bb1eef82723f7bc"
@@ -718,8 +763,8 @@
     },
     {
       "path": "shared/backend/api/routes/desktop.py",
-      "size": 3455,
-      "sha256": "367e9bd81af1fc99ee38d13df9a7be0a93e2ab53bfd8ada63d143bb1b91d66c0"
+      "size": 3531,
+      "sha256": "4126d38a8fd082597e736b4e8b69d953a1c25f68802a7da08c2c41f6718f4b68"
     },
     {
       "path": "shared/backend/api/routes/device.py",
@@ -753,8 +798,8 @@
     },
     {
       "path": "shared/backend/api/routes/local_console.py",
-      "size": 27577,
-      "sha256": "c02e7684b4b50fde8a7d0f8a54a31f4357b299d416fef0ed8be768ad1f095caa"
+      "size": 29061,
+      "sha256": "798dcda5e84221f5a805214fd62873e83cf1e38264a0e540dd67e14c09447ff1"
     },
     {
       "path": "shared/backend/api/routes/locations.py",
@@ -773,8 +818,8 @@
     },
     {
       "path": "shared/backend/api/routes/pages.py",
-      "size": 9828,
-      "sha256": "3ba12d07002dfe423da9560b3f158491a3b5f39ef56fb759d7931729595f2f8e"
+      "size": 9851,
+      "sha256": "5d79bbd207b85870fc65991781e2376715cf8efa046c5e58b215bdc5b1ff9494"
     },
     {
       "path": "shared/backend/api/routes/render.py",
@@ -818,8 +863,8 @@
     },
     {
       "path": "shared/backend/core/activity_signals.py",
-      "size": 11454,
-      "sha256": "c049934d8a25bf9d5af1f92e90709545bc870e6bf732dca680f04c35f9554d2e"
+      "size": 11809,
+      "sha256": "0f90ba2a75cbabccd105aac3714f0a2244339e809ed58be6cdd91e196b97da63"
     },
     {
       "path": "shared/backend/core/activity_store.py",
@@ -843,8 +888,8 @@
     },
     {
       "path": "shared/backend/core/automation_schedule.py",
-      "size": 8136,
-      "sha256": "07d23721629f0da3bdfbe357ccb614551ba32ce6916287f9cc7bcc7a51ce1e0d"
+      "size": 9269,
+      "sha256": "07787390c01a604c2f12edde4d0e7a70112fe50f11226761f47ce1de0768387e"
     },
     {
       "path": "shared/backend/core/cache.py",
@@ -858,8 +903,13 @@
     },
     {
       "path": "shared/backend/core/codex_announcement_analysis.py",
-      "size": 25898,
-      "sha256": "d39a50064736460de59e02a36850e2750a1a7132477ebef577f9506576018697"
+      "size": 19306,
+      "sha256": "b44f6b3e6b86f0d45bb8b4c7ad4bf99053f9b94ac20a5f7665d9b2ba91283f77"
+    },
+    {
+      "path": "shared/backend/core/codex_announcement_jobs.py",
+      "size": 16661,
+      "sha256": "843201892bffef2525a0b7a04a6224e045d3dc2ac3471b7d9621ad1ef4a785b8"
     },
     {
       "path": "shared/backend/core/codex_announcement_network.py",
@@ -868,18 +918,18 @@
     },
     {
       "path": "shared/backend/core/codex_announcement_parser.py",
-      "size": 20475,
-      "sha256": "642050fbea4d7781f6e0631a4685e9897a8f4c4988ce7c930d4df6bab0a7bd51"
+      "size": 22057,
+      "sha256": "d973dbdd99922d7e41ac133f5469bbe08e2d4be3053e2cf4706a12e10063efbb"
     },
     {
       "path": "shared/backend/core/codex_announcement_schedule.py",
-      "size": 5412,
-      "sha256": "b6c506af6c9d5d2653ce3ce50f6376fde58b742f9a47b0c812ff701f9198b077"
+      "size": 8369,
+      "sha256": "8ca08a8b829978e1450456cf1b08c1856b4b9c86b7d7fd2bdf3a31226fec9e83"
     },
     {
       "path": "shared/backend/core/codex_announcement_sources.py",
-      "size": 9640,
-      "sha256": "650f55f646b33b4117656d20aa8ff690c9acbebf24fd2389d7ea191ec550c9e4"
+      "size": 11810,
+      "sha256": "9f236b56d10ca8e132d55f22de9e60514e1d2f14976e4038f6921816d5783ab9"
     },
     {
       "path": "shared/backend/core/codex_announcement_time.py",
@@ -888,18 +938,18 @@
     },
     {
       "path": "shared/backend/core/codex_announcement_view.py",
-      "size": 4690,
-      "sha256": "0e29f47658aa251f6656ec9cb3ec17143ea813b752813f1bac260b6c9b41f29d"
+      "size": 5920,
+      "sha256": "3b0855a98295b843a26744dd86b04aac97bd12d4d04204fc5286bb8df9198a5b"
     },
     {
       "path": "shared/backend/core/codex_announcements.py",
-      "size": 42353,
-      "sha256": "2a1e95d7c5b7efdd5ded42358575bce8f0a10a7f2c86f4e28ead11a3b3bba137"
+      "size": 56991,
+      "sha256": "9703079312cc08d2a5947d76774ceb337468f13dd983f35975340961ba51e3ae"
     },
     {
       "path": "shared/backend/core/codex_banked_rules.py",
-      "size": 4381,
-      "sha256": "7e94e2d15455f86cfae16bb6a8e81ed8c1014cd308827dc0aa1670c41d34a2e9"
+      "size": 4797,
+      "sha256": "e9df1010ab3fe731be85bc46dcb4e7060ab9a941b1fdbcee1ea2a92674f7b5c7"
     },
     {
       "path": "shared/backend/core/codex_collector_health.py",
@@ -907,9 +957,39 @@
       "sha256": "5242fa0427fbd6de5be67a86f0f875ccfe0a7cce5c10ba77b19bc45e9912ca50"
     },
     {
+      "path": "shared/backend/core/codex_event_followup.py",
+      "size": 4506,
+      "sha256": "6e9fbc19ec8dc9aadb658cae7215c203e8f143a8cf8c6ccaed77a5caeba1fdee"
+    },
+    {
+      "path": "shared/backend/core/codex_event_receipts.py",
+      "size": 3373,
+      "sha256": "365b7f62a82eb25d06bd422332720bcc89fe0649c30291b2346980283b4c0ae0"
+    },
+    {
       "path": "shared/backend/core/codex_expiry.py",
       "size": 6325,
       "sha256": "87b11e5cabb8846aa0adca32e090c338df56eb0111e429d696004701b04cbfe0"
+    },
+    {
+      "path": "shared/backend/core/codex_explicit_grants.py",
+      "size": 3449,
+      "sha256": "7d4a282ea49a5336c245d94713e28aff64507c947904d53db814db067b4b664d"
+    },
+    {
+      "path": "shared/backend/core/codex_public_events.py",
+      "size": 14544,
+      "sha256": "1e603923ed5ed229c7f17f80bd6204c1b724a837763ad91154a3c4cb796c10f1"
+    },
+    {
+      "path": "shared/backend/core/codex_public_source_io.py",
+      "size": 5986,
+      "sha256": "5b31aa98037471156728b2dd2d58bf117b6309fbadf097b777bf0c17c1172266"
+    },
+    {
+      "path": "shared/backend/core/codex_reset_observations.py",
+      "size": 6243,
+      "sha256": "1aeff3648f724f472b2e6a23ee38e84b0ef5f99c1f1b373639955aa6892e2ae2"
     },
     {
       "path": "shared/backend/core/codex_usage_store.py",
@@ -983,8 +1063,8 @@
     },
     {
       "path": "shared/backend/core/desktop_quota.py",
-      "size": 7279,
-      "sha256": "dcc62693a6d37368a30aa9b08c8ba30fac0e13f9d1f2afccf9bdcea41883cd8a"
+      "size": 7466,
+      "sha256": "87bd58e158f5d8441296710e2f594bfa3b84bd3769bc0f54213cf5cfff0b9898"
     },
     {
       "path": "shared/backend/core/desktop_service.py",
@@ -1023,8 +1103,8 @@
     },
     {
       "path": "shared/backend/core/firmware_usb.py",
-      "size": 19216,
-      "sha256": "51af29314385f95035268e1866e88cbd4922c59351d3c5a798125e03bca91c58"
+      "size": 19374,
+      "sha256": "f0ae6c6bd01a1fe6a32eeb8c6a09a9d82a06702ff2ef763b766e6a19f4e3c831"
     },
     {
       "path": "shared/backend/core/freshness_config.py",
@@ -1523,8 +1603,8 @@
     },
     {
       "path": "shared/backend/core/operator_config.py",
-      "size": 93072,
-      "sha256": "391e723e11f748b3d7c70d10406aa60645a6c0dab4334f8bf2fdc7c79c3db268"
+      "size": 93811,
+      "sha256": "e2bee8714cfb8f4f5e323f249e23b2b5b397124034128bbf7ec51b3566fad2dd"
     },
     {
       "path": "shared/backend/core/patterns/__init__.py",
@@ -1560,6 +1640,11 @@
       "path": "shared/backend/core/renderer.py",
       "size": 2928,
       "sha256": "0b90e9c028173988fa4615df9b5cf6d1f246e16c7672b9c5862fdb676118a935"
+    },
+    {
+      "path": "shared/backend/core/runtime_overview.py",
+      "size": 10538,
+      "sha256": "b98ddd72839b3d4e9a6e80242e9bce30e109e484b39b05c3933db99b93e7d249"
     },
     {
       "path": "shared/backend/core/scheduler.py",
@@ -1698,18 +1783,28 @@
     },
     {
       "path": "shared/backend/static/manager/index.html",
-      "size": 31538,
-      "sha256": "253d6e42a70f5bafbc8b3fb8b91fbef8a646ed55db45115cf6e4ca825ce6219c"
+      "size": 33615,
+      "sha256": "b1332abd9629e8e58460b0def68bdb6627b39c6a1e91a565f481e8855f41d53b"
     },
     {
       "path": "shared/backend/static/manager/manager.css",
-      "size": 17998,
-      "sha256": "97769a845aa95ccdcb0e31259764c5d0f9a08a52b9f8973da641a071dab0d4b5"
+      "size": 19119,
+      "sha256": "2f2643d93e9fc542c331d892cffa11e92430af7d20f8a6ca8ebb74e8df21fb81"
     },
     {
       "path": "shared/backend/static/manager/manager.js",
-      "size": 55194,
-      "sha256": "0f2b4745ded499f0e39ac9212b9a58bb9c520e4ba7462da07bbb20e967714dfe"
+      "size": 63344,
+      "sha256": "5eca0b7d8681e6bbe1493cbd112d78bcc242034d1d0ad2ca4c9d2b96a70e5220"
+    },
+    {
+      "path": "shared/backend/static/manager/runtime-overview.js",
+      "size": 8159,
+      "sha256": "80a2105fe14d50ef2a712b3ffcb3ba9995f5e971544c65cb8ce17d0d92ccfc42"
+    },
+    {
+      "path": "shared/backend/tests/announcement_settings_test.cjs",
+      "size": 2007,
+      "sha256": "bafbe5c7a0e6ec363d1a82c1ac0ca97ed997106ac62e7fad073caf6bfc7a2679"
     },
     {
       "path": "shared/backend/tests/codex_announcement_host.cpp",
@@ -1723,13 +1818,18 @@
     },
     {
       "path": "shared/backend/tests/desktop_native_test.swift",
-      "size": 7503,
-      "sha256": "5c657341213725afbe5ca8c866aab66de0c92b8901397da2145cb80274a1b716"
+      "size": 12744,
+      "sha256": "1164f533d346b09b1f06b3f6ed06d8834ee5dad3e0e2f2b10ffb2f4adf247289"
     },
     {
       "path": "shared/backend/tests/firmware_controller_test.cjs",
       "size": 2648,
       "sha256": "97ad46269e96412a2bbca7a8fbebf65cde078ab41761474ac98bb1976552c4b9"
+    },
+    {
+      "path": "shared/backend/tests/fixtures/reset_v3/november_tibo.json",
+      "size": 1373,
+      "sha256": "7825502055822843fd1811d4f895ec8c35f808cb10b57ba0d03fcbcb430a5f2c"
     },
     {
       "path": "shared/backend/tests/footer_host/Arduino.h",
@@ -1745,6 +1845,11 @@
       "path": "shared/backend/tests/forecast_menu_test.swift",
       "size": 2074,
       "sha256": "8826a88ec1a83532e1be591a1b55aeba3f469643a0644f95ba518aa2c5acddae"
+    },
+    {
+      "path": "shared/backend/tests/forecast_reliability_posts.json",
+      "size": 1714,
+      "sha256": "710ed3bcd9868a62f287e4b448dd7dc7da45a994d557901db39af93c4d008123"
     },
     {
       "path": "shared/backend/tests/news_footer_fixtures.py",
@@ -1768,8 +1873,8 @@
     },
     {
       "path": "shared/backend/tests/test_announcement_automation.py",
-      "size": 13877,
-      "sha256": "6fc89217a3a6ae28aa5e844069ec03c59780c31b211b15f8e35d92147ab8db71"
+      "size": 13940,
+      "sha256": "ddf6f051ff73127a43ef4130b0bb890ae54e81e4b372bd0488435ed2eebdae87"
     },
     {
       "path": "shared/backend/tests/test_app_backend.py",
@@ -1803,8 +1908,8 @@
     },
     {
       "path": "shared/backend/tests/test_codex_announcements.py",
-      "size": 21825,
-      "sha256": "d668ae4f4356a53ac87e9b26b5873b0846f499cedafd7c37e0a6fb95bf16f25a"
+      "size": 22246,
+      "sha256": "72a9d83b423e822ffdd5b6c504af4cb95c3046b10f27749ba670d5269a4e0413"
     },
     {
       "path": "shared/backend/tests/test_codex_collector_health.py",
@@ -1843,8 +1948,8 @@
     },
     {
       "path": "shared/backend/tests/test_desktop_browser.py",
-      "size": 10238,
-      "sha256": "dc7d4f6a132879542f02ea1a9d31ea8102b962e9796190db21cacc025515140d"
+      "size": 10315,
+      "sha256": "458aea75fcda0ca663669f61c62a9a5814667315d1497979a53ae31e02f27248"
     },
     {
       "path": "shared/backend/tests/test_desktop_quota.py",
@@ -1880,6 +1985,11 @@
       "path": "shared/backend/tests/test_firmware_usb.py",
       "size": 17663,
       "sha256": "0e58e74fa0ea4b56095c571a36ae3fad8ce844f826f00bf88fbfb3ce533ac9ee"
+    },
+    {
+      "path": "shared/backend/tests/test_forecast_reliability.py",
+      "size": 14323,
+      "sha256": "3e42d89c3a4886210e58bf06875481766ee1edc8313016599fc1a58fa6afb17c"
     },
     {
       "path": "shared/backend/tests/test_gold_refresh_reliability.py",
@@ -1954,7 +2064,7 @@
     {
       "path": "shared/backend/tests/test_phase18_github_public_release.py",
       "size": 3246,
-      "sha256": "07d50e573b2859a7eb2a9810fb2a8b9ff277ead504344ce84fc5ec64c48bcd47"
+      "sha256": "987dbd042e3d935e1cd31199008a338fc5c1c6b0f99c27795282608f0736292d"
     },
     {
       "path": "shared/backend/tests/test_phase1_reliable.py",
@@ -1968,8 +2078,8 @@
     },
     {
       "path": "shared/backend/tests/test_phase3_scheduling.py",
-      "size": 11430,
-      "sha256": "c39e01359d7b4501dcdb3592996caa200850bc465531be5bab15bc8c967c61b2"
+      "size": 11547,
+      "sha256": "324d703e72154e37e4adc644b1797817c1bbd78a93e693fb96ba05b49b125501"
     },
     {
       "path": "shared/backend/tests/test_phase5_hotfix.py",
@@ -1982,14 +2092,29 @@
       "sha256": "2aaeaf70a7d1a70bcdc6a6b34b0a0578b70ce782b1a08f8d595876859d59d21f"
     },
     {
+      "path": "shared/backend/tests/test_reset_forecast_native_v3.py",
+      "size": 8049,
+      "sha256": "56dd3dd8bcea8eb07a39c92388a74d577269979c8d44e7ef4197c646fe0d9765"
+    },
+    {
+      "path": "shared/backend/tests/test_reset_forecast_v3.py",
+      "size": 19455,
+      "sha256": "9a92c803992be316e47856f46bff979789a966d5f00f9ee07afb6e5ed78eb8ed"
+    },
+    {
+      "path": "shared/backend/tests/test_runtime_overview.py",
+      "size": 8463,
+      "sha256": "8be0d2f707ed1b7309e2278953f41d04bcf367a4e94faf922579bce3819c6dcd"
+    },
+    {
       "path": "shared/config/README.md",
-      "size": 10811,
-      "sha256": "473460166f62ca1b6bfeb57aac0331276871b8c967b9c2e2d66399cf7dfacb19"
+      "size": 11023,
+      "sha256": "7b7879950e5d17f9b50efca1e114b1ab4a05af71106c0155c360824b8e5e6eaa"
     },
     {
       "path": "shared/config/inksight_config.example.json",
-      "size": 10562,
-      "sha256": "519b247236789229aa260cd72576c2ee4cd098bf55b38d828dbb14ce80bf90a8"
+      "size": 11293,
+      "sha256": "d599ceac4e3ee3bfd3ae5dc4d27bc0cbe7fa8690866acdad1b8df1f21b4ae21f"
     },
     {
       "path": "shared/config/inksight_secrets.example.json",
@@ -1998,8 +2123,8 @@
     },
     {
       "path": "shared/config/manual_settings.example.json",
-      "size": 1169,
-      "sha256": "582daa24f98d04ff973322fae1a18c3e1c4fe8dc7ae34eb1707577eb59a27f59"
+      "size": 2051,
+      "sha256": "63b46c50ed9677a23e12712a954296acab55584eedf0fca2df8a3220342a5917"
     },
     {
       "path": "shared/firmware/data/portal_html.h",
@@ -2108,8 +2233,8 @@
     },
     {
       "path": "shared/firmware/src/codex_announcements.h",
-      "size": 9088,
-      "sha256": "f391652ddb84f7eb1aa190441196ee83919c87638d5b80693d138708b4c26c74"
+      "size": 10655,
+      "sha256": "ff1e62e26966202687e81eeeeb23613ac542b9453165b4b9a9abbffd2207056e"
     },
     {
       "path": "shared/firmware/src/config.h",
@@ -2168,8 +2293,8 @@
     },
     {
       "path": "shared/firmware/src/network.cpp",
-      "size": 94484,
-      "sha256": "527d5c6f8a7bca5f433d7b718f2a5052c49ff23c7cd43c8e262684d19de9a18f"
+      "size": 94959,
+      "sha256": "11698769d46de56ae80266fbc5fae8b953cd912b06ef58c5d03fa3c884c88abb"
     },
     {
       "path": "shared/firmware/src/network.h",
@@ -2208,8 +2333,8 @@
     },
     {
       "path": "shared/firmware/src/panel_pages.cpp",
-      "size": 48491,
-      "sha256": "7dce422f6d2b1bb075375da55fc747c1d63c667c0e0d27733589863eec81bd39"
+      "size": 48842,
+      "sha256": "4bf988685d220c0274d3696b823db67df6dbb4606587d98ec2d221beef6b0f9c"
     },
     {
       "path": "shared/firmware/src/panel_pages.h",
@@ -2228,8 +2353,8 @@
     },
     {
       "path": "shared/firmware/src/phase3_policy.h",
-      "size": 4735,
-      "sha256": "31d9cb72951b0f16372947a2cdf238ecc9e526d4b08fac3158fce66a12c7b4db"
+      "size": 4813,
+      "sha256": "c7abe12c72200b012711f6073b2530d25092f67dbd9aaef3df7e1dc712fd6cc6"
     },
     {
       "path": "shared/firmware/src/portal.cpp",
@@ -2309,12 +2434,12 @@
     {
       "path": "shared/tools/app/macos/Info.plist",
       "size": 1082,
-      "sha256": "8dc5b6cece3d75a273a0ca1d7859193dddcf7a34fcf83de1da672ab7287bb457"
+      "sha256": "24237ac5e50865ae8fe5deed8f05bed8b2ed3f543ce82c60ea01c431bd27155f"
     },
     {
       "path": "shared/tools/app/macos/InkSightApp.swift",
-      "size": 70199,
-      "sha256": "3f899b53559e98739277c2c6610b62ceaf3c22b9abcc8fa26b81407bd4193fc7"
+      "size": 74086,
+      "sha256": "884dfe2d529471906cf3107bb8e7d5b2ff204952762cdc0154ea999603b28643"
     },
     {
       "path": "shared/tools/app/macos/LoginItems.swift",
@@ -2328,8 +2453,8 @@
     },
     {
       "path": "shared/tools/app/macos/MenuQuota.swift",
-      "size": 16508,
-      "sha256": "a9ef136fa4d7326ee7c353545b01d637d3468dffd74c03365283bf3a4f406ce1"
+      "size": 20469,
+      "sha256": "289e5663eb7d3d5f75c8e876dc6fa7a9798878bcae663ad64670aa85fc0d16ff"
     },
     {
       "path": "shared/tools/app/macos/app_components.py",
@@ -2363,8 +2488,8 @@
     },
     {
       "path": "shared/tools/cloud_publish.py",
-      "size": 28163,
-      "sha256": "19f86ffd0225497ac3cd75bb6b9446e2ad393fe5b8a3b94cc0d07e149f19886a"
+      "size": 32507,
+      "sha256": "409af32f0dd991c8763c75eda43707e5dec3f18ca8e9ef5e821787ac724dc0ee"
     },
     {
       "path": "shared/tools/codex_quota_probe.py",
@@ -2378,8 +2503,8 @@
     },
     {
       "path": "shared/tools/firmware_receipt.py",
-      "size": 2165,
-      "sha256": "e30680139cb337a1ed6a9b900bfdd579817b4749915e5a883d749568185f7405"
+      "size": 2448,
+      "sha256": "0f5828046ae394d84e0c2f20445bbf5e832d931cc569bb0f6fcfe9580079c21a"
     },
     {
       "path": "shared/tools/font_gen_ttf.py",
@@ -2408,8 +2533,8 @@
     },
     {
       "path": "shared/tools/misans_panel_render.py",
-      "size": 55017,
-      "sha256": "29a5e4e4ae2bacf1fe99c8829b1d39043168de596c9a47c8a60b9265365fb38b"
+      "size": 55154,
+      "sha256": "c6c5b815c33b83145e3dfb274754d1cd6490c8e010ec71aa0a1ceb8fa9604a05"
     },
     {
       "path": "shared/tools/misans_raster.py",
@@ -2423,8 +2548,8 @@
     },
     {
       "path": "shared/tools/release/build_candidate.py",
-      "size": 23679,
-      "sha256": "54e1a5143798140f02c3e5d40ec3ede69769b1f8f36cc7b51befe07d00ec5a3f"
+      "size": 24410,
+      "sha256": "544285a0b2290573a612d936574681c68f4861c6df9b42d2d0ff215a964ada43"
     },
     {
       "path": "shared/tools/release/generate_release_metadata.py",

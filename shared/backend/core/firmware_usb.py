@@ -266,6 +266,8 @@ def run_flash(ident):
                 try:receipt=json.loads(result.stdout or '{}')
                 except ValueError:receipt={}
                 if result.returncode==0 and receipt.get('network_verified') is True:
+                    from .codex_event_receipts import record as record_event_receipt
+                    record_event_receipt(job['mac'],receipt,time.time())
                     settings_checked=False
                     if job['install_mode']=='update':
                         try:

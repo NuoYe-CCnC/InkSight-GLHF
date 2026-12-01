@@ -9,6 +9,7 @@
   <script src="/static/manager/desktop-entry.js" defer></script>
   <script src="/static/manager/firmware-controller.js" defer></script>
   <script src="/static/manager/manager.js" defer></script>
+  <script src="/static/manager/runtime-overview.js" defer></script>
   <script src="/static/manager/firmware-setup.js" defer></script>
 </head>
 <body>
@@ -34,6 +35,13 @@
       <section class="page is-active" data-page-panel="overview">
         <div class="preparation-entry"><p>第一次连接屏幕，或准备更新设备？</p><button class="secondary" data-go="maintenance">设备首次使用 / 固件</button></div>
         <div class="status-strip" id="systemStatus"><div><i></i><strong>正在读取本机状态</strong></div><p>请稍候</p></div>
+        <article class="panel runtime-panel" aria-labelledby="runtimeTitle">
+          <div class="heading"><div><h2 id="runtimeTitle">运行总览</h2><p class="fine">只读取本机已有记录，刷新此处不会抓取远程或调用模型。时间使用本机时区。</p></div><button class="secondary" id="refreshRuntime" type="button">刷新运行状态</button></div>
+          <p id="runtimeFeedback" class="fine" role="status" aria-live="polite">正在读取运行状态</p>
+          <dl id="runtimeFacts" class="details runtime-facts"></dl>
+          <div id="runtimeFeeds" class="runtime-feeds"></div>
+          <p class="fine">设备联系指已验证固件的 USB 联网回执，可能早于屏幕最近刷新；云端回读不代表设备已接收。尚无持续实屏回执。新闻重新生成可能产生模型费用，请在内容管理中操作。</p>
+        </article>
         <div class="two-col">
           <article class="panel preview-panel">
             <div class="heading"><div><p class="eyebrow">屏幕</p><h2>真实渲染预览</h2></div><span class="pill">800 x 480</span></div>
@@ -65,7 +73,7 @@
       <section class="page" data-page-panel="settings">
         <div class="intro"><div><p class="eyebrow">DEVICE</p><h2>设备与运行</h2><p>先保存草稿，再确认应用。新闻参数从下一期生效；Wi-Fi 列表供首次安装使用，兼容升级会保留设备原网络。</p></div><div class="actions"><button class="secondary" id="discardDraft">放弃草稿</button><button class="primary" id="saveDraft">保存草稿</button></div></div>
         <form id="settingsForm" class="form-stack">
-          <fieldset><legend>订阅日期与重置预告</legend><div class="toggle-grid"><label><input id="appleSubscriptionEnabled" type="checkbox"><span><strong>Apple 订阅日期读取</strong><small>续期前3天和次日09:00；需要正式 InkSight 的辅助功能权限</small></span></label><label><input id="announcementsEnabled" type="checkbox"><span><strong>重置预告采集</strong><small>北京时间每日06:00，错过后合并补查一次</small></span></label><label><input id="announcementAnalysisEnabled" type="checkbox"><span><strong>新增公开上下文分析</strong><small>复用简报 DeepSeek 密钥；每次最多约6000输入/1000输出token</small></span></label></div><p class="fine">读取失败保留上次确认值；已取消续费不等待新续期日。不会唤醒、解锁或替你关闭原有窗口。三个开关对新用户默认关闭。</p><button class="secondary compact" id="readAutomationStatus" type="button">读取本地任务状态</button><pre class="fine" id="automationStatus" aria-live="polite">尚未读取</pre></fieldset>
+          <fieldset><legend>订阅日期与重置预告</legend><div class="toggle-grid"><label><input id="appleSubscriptionEnabled" type="checkbox"><span><strong>Apple 订阅日期读取</strong><small>续期前3天和次日09:00；需要正式 InkSight 的辅助功能权限</small></span></label><label><input id="announcementsEnabled" type="checkbox"><span><strong>重置预告采集</strong><small>北京时间每日06:00，错过后合并补查一次</small></span></label><label><input id="announcementAnalysisEnabled" type="checkbox"><span><strong>新增公开上下文分析</strong><small>复用简报 DeepSeek 密钥；每次最多约6000输入/1000输出token</small></span></label></div><p class="fine">读取失败保留上次确认值；已取消续费不等待新续期日。不会唤醒、解锁或替你关闭原有窗口。三个开关对新用户默认关闭。</p><details><summary>预告来源与补查设置</summary><div class="toggle-grid"><label><input id="announcementFollowup" type="checkbox"><span>有效线索补查（每日最多一次）</span></label><label><input id="announcementWhenreset" type="checkbox"><span>WhenReset 发现原帖链接</span></label><label><input id="announcementNextreset" type="checkbox"><span>NextReset 查找后续原帖</span></label><label><input id="announcementOfficial" type="checkbox"><span>OpenAI 官方更新日志补充</span></label><label><input id="announcementFallback" type="checkbox"><span>原帖核验备用路径（遵守来源访问规则）</span></label></div><label>明确开始后等待（分钟）<input id="announcementStartDelay" type="number" min="1" max="120"></label><label>日期或时间待定时等待（小时）<input id="announcementUnknownDelay" type="number" min="1" max="24"></label><p class="fine">仅已有有效线索才补查；北京时间06:00更早时由常规查询承接。来源名单需要公开稳定ID；候选作者不能独立上屏。</p><div id="announcementAuthorRows"></div></details><button class="secondary compact" id="readAutomationStatus" type="button">读取本地任务状态</button><pre class="fine" id="automationStatus" aria-live="polite">尚未读取</pre></fieldset>
           <fieldset>
             <legend>新闻生成</legend>
             <div class="form-grid three"><label><span>每期最多调用次数</span><input id="maxCalls" type="number" min="1" max="3" step="1"><small>每期 1–3 次，包含首次生成</small></label><label><span>最大输入 Token</span><input id="maxInput" type="number" min="1" step="1"></label><label><span>最大输出 Token</span><input id="maxOutput" type="number" min="1" step="1"></label><label><span>工作日自动截止</span><input id="workdayNewsCutoff" type="time"><small>默认 22:00</small></label><label><span>休息日自动截止</span><input id="restdayNewsCutoff" type="time"><small>默认 20:00</small></label><label class="confirm"><input id="allowMissedCatchup" type="checkbox"><span>允许在当前一期窗口内补跑</span></label></div>

@@ -22,6 +22,14 @@ ROOT_FILES = (
     "requirements-esptool-py311-macos-arm64.lock",
 )
 EXACT_FILES = (
+    "docs/releases/v0.1.0-test.29.zh-CN.md", "docs/releases/v0.1.0-test.29.en.md",
+    "shared/backend/tests/test_runtime_overview.py",
+    "docs/RUNTIME_OVERVIEW.zh-CN.md", "docs/RUNTIME_OVERVIEW.en.md",
+    "docs/releases/v0.1.0-test.28.zh-CN.md", "docs/releases/v0.1.0-test.28.en.md",
+    "docs/CODEX_FORECAST_V3.zh-CN.md", "docs/CODEX_FORECAST_V3.en.md", "docs/DOWNLOAD.en.md",
+    "shared/backend/tests/announcement_settings_test.cjs", "shared/backend/tests/test_reset_forecast_v3.py", "shared/backend/tests/test_reset_forecast_native_v3.py",
+    "shared/backend/tests/fixtures/reset_v3/november_tibo.json",
+
     "shared/backend/.env.example", "shared/backend/pytest.ini",
     "shared/backend/requirements.txt", "shared/backend/run-backend.sh",
     "shared/backend/run-backend.bat", "shared/backend/scripts/build_native_dither.py",
@@ -150,6 +158,8 @@ EXACT_FILES = (
     "shared/backend/tests/test_phase5_hotfix.py",
     "docs/MENU_QUOTA_AND_BRIEF.zh-CN.md",
     "shared/backend/tests/desktop_native_test.swift",
+    "shared/backend/tests/test_forecast_reliability.py",
+    "shared/backend/tests/forecast_reliability_posts.json",
     "shared/tools/app/macos/Info.plist", "shared/tools/app/macos/build.sh",
     "shared/tools/app/macos/app_components.py",
     "docs/README.md", "docs/DOWNLOAD.zh-CN.md",

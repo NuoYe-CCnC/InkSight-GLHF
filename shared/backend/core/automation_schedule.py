@@ -151,3 +151,18 @@ def accept_apple(state, record, now):
     if record.get('action_word') in {'到期', 'Expires'} or record.get('displayed_state') in {'expired', 'canceled'}:
         state.pop('stale_since', None)
     state['checked_nodes'] = dict(list(state.get('checked_nodes', {}).items())[-20:])
+
+
+def record_announcement_run(state,now,reason,outcome,*,posts=None,failure=None):
+    slot,at=daily_slot(now)
+    days=state.setdefault('daily_runs',{})
+    row=days.setdefault(slot,dict(first_started_at=None,first_success_at=None,last_success_at=None,attempts=0,runs=[],legacy_last_success_at=(state.get('slot_success') or {}).get(slot)))
+    if outcome=='started':
+        if row['first_started_at'] is None:row['first_started_at']=now
+        row['attempts']+=1
+    if outcome=='success':
+        if row['first_success_at'] is None:row['first_success_at']=now
+        row['last_success_at']=now
+    evidence=[p.get('published_at') for p in (posts or {}).values() if isinstance(p,dict) and p.get('collected_at')==now and isinstance(p.get('published_at'),(int,float))]
+    row['runs']=(row['runs']+[dict(at=now,reason=reason,outcome=outcome,failure=failure,requested_as_of=now,oldest_verified_post=min(evidence,default=None),newest_verified_post=max(evidence,default=None),coverage_complete=None)])[-40:]
+    state['daily_runs']={k:v for k,v in days.items() if k[:10]>=datetime.fromtimestamp(now-14*86400,BJ).strftime('%Y-%m-%d')}

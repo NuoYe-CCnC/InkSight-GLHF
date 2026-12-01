@@ -1,0 +1,33 @@
+{
+  "provenance": "Public FxEmbed /2/status responses fetched 2026-11-17; only primary own text retained. Historical first_seen is a supplied replay observation, not reconstructed from current HTTP.",
+  "posts": [
+    {
+      "id": "2120410006273380750",
+      "text": "It’s been a while without resets. Maybe I should come back out of the basement",
+      "published_at": 1794380115,
+      "author": "thsottiaux",
+      "author_id": "1953337039510003712",
+      "url": "https://x.com/thsottiaux/status/2120410006273380750",
+      "parent_id": null
+    },
+    {
+      "id": "2120410480204525936",
+      "text": "Thursday is feeling codexy to me. Perhaps also a good time for a banked reset.",
+      "published_at": 1794380228,
+      "author": "thsottiaux",
+      "author_id": "1953337039510003712",
+      "url": "https://x.com/thsottiaux/status/2120410480204525936",
+      "parent_id": "2120410006273380750"
+    },
+    {
+      "id": "2120999993079451919",
+      "text": "We shipped some good updates to dots today and the banked reset has been activated and should land in everyones accounts sometime soon!",
+      "published_at": 1794520779,
+      "author": "thsottiaux",
+      "author_id": "1953337039510003712",
+      "url": "https://x.com/thsottiaux/status/2120999993079451919",
+      "parent_id": null
+    }
+  ],
+  "weak_first_seen_bj": "2026-11-11T16:45:00+08:00"
+}
