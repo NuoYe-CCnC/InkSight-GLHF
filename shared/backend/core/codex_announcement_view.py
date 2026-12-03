@@ -21,10 +21,10 @@ def safe_source(value, author, post_id):
 def valid_event(event, kind, version, now):
     if not isinstance(event,dict) or event.get('kind')!=kind or event.get('status')!='pending':return False
     phase=event.get('delivery_state') or 'expected'
-    if version==3 and (event.get('event_schema')!=3 or event.get('delivery_state') not in {'possible','expected','rolling'}):return False
-    if event.get('confidence')!=('tentative' if version==3 and phase=='possible' else 'explicit'):return False
+    if version>=3 and (event.get('event_schema')!=version or event.get('delivery_state') not in {'possible','expected','rolling'}):return False
+    if event.get('confidence')!=('tentative' if version>=3 and phase=='possible' else 'explicit'):return False
     if version<3 and phase in {'possible','rolling'}:return False
-    if version==3 and phase not in {'possible','expected','rolling'}:return False
+    if version>=3 and phase not in {'possible','expected','rolling'}:return False
     expiry,valid,published=(event.get(k) for k in ('expires_at','valid_until','published_at'))
     if not all(finite(v) for v in (expiry,valid,published)) or not 0<published<=now<valid<=expiry<=published+14*86400:return False
     target=event.get('target_at')
@@ -33,15 +33,21 @@ def valid_event(event, kind, version, now):
     if not (isinstance(event.get('event_id'),str) and re.fullmatch(r'[A-Za-z0-9:_-]{1,100}',event['event_id'])
             and isinstance(event.get('revision'),str) and re.fullmatch(r'[a-f0-9]{24}',event['revision'])
             and safe_source(event.get('canonical_source_url'),event.get('source_author'),event.get('post_id'))):return False
+    extended=version==4 and type(event.get('retention_version')) is int and event.get('retention_version')==1
+    if version==4:
+        origin=event.get('expiry_origin_at')
+        if not (extended and finite(origin) and origin==published and expiry<=origin+72*3600
+                and event.get('display_until')==expiry and event.get('completion_state')=='not_confirmed'):
+            return False
     time_type=event.get('time_type')
-    if time_type=='exact':return finite(target) and valid<=target==expiry and event.get('time_relation') in {'at','before'}
+    if time_type=='exact':return finite(target) and (target<=expiry and expiry<=target+6*3600 if extended else valid<=target==expiry) and event.get('time_relation') in {'at','before'}
     if target is not None:return False
-    if time_type=='window' and version==3:
+    if time_type=='window' and version>=3:
         lo,hi=event.get('range_start_at'),event.get('range_end_at')
         return finite(lo) and finite(hi) and published<=lo<hi==expiry
     if time_type=='unknown':
         origin=event.get('expiry_origin_at')
-        return finite(origin) and 0<origin<=published and expiry<=origin+86400
+        return finite(origin) and 0<origin<=published and expiry<=origin+(72*3600 if extended else 86400)
     if time_type=='date_range':
         lo,hi=event.get('range_start_at'),event.get('range_end_at')
         if not (finite(lo) and finite(hi) and 0<lo<hi==expiry and hi-lo<=25*3600):return False
@@ -56,9 +62,9 @@ def valid_event(event, kind, version, now):
 
 def visible_events(snapshot, now=None):
     now=time.time() if now is None else now
-    if not isinstance(snapshot,dict) or type(snapshot.get('schema_version')) is not int or snapshot['schema_version'] not in {1,2,3} or snapshot.get('enabled') is not True:return {}
+    if not isinstance(snapshot,dict) or type(snapshot.get('schema_version')) is not int or snapshot['schema_version'] not in {1,2,3,4} or snapshot.get('enabled') is not True:return {}
     version=snapshot['schema_version']
-    if version in {2,3}:
+    if version in {2,3,4}:
         event=snapshot.get('selected_event')
         if not isinstance(event,dict) or event.get('kind') not in KINDS or not valid_event(event,event['kind'],version,now):return {}
         if snapshot.get(event['kind'])!=event or snapshot.get('canonical_source_url')!=event['canonical_source_url'] or snapshot.get('target_author')!=event.get('source_author'):return {}

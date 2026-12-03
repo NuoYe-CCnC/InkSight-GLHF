@@ -182,9 +182,10 @@ def validate_output(body, posts, now):
             revision=hashlib.sha256(json.dumps(event,sort_keys=True).encode()).hexdigest()[:24],source_url=post['url'],source_author=post['author'],
             published_at=post['published_at'],original_published_at=root['published_at'],plans=plans,excluded_plans=[],plan_scope='explicit' if plans else 'unspecified',
             confidence='explicit',parser_version=VERSION,field_sources=evidence,evidence={'post_ids':list(dict.fromkeys([root['id'],post['id']]+ids)),'text':post['text']},
-            grant_count=event.get('count'),stages=stages,event_phase=event['status'],
+            grant_count=event.get('count'),stages=stages,event_phase=('future' if status=='pending' and event['status']=='fulfilled' else event['status']),
             related_event_ids=[f"{root['author_id']}:{root['id']}"] if post['id']!=root['id'] else [],**timing))
-    return out
+    from .codex_event_lifecycle import enrich
+    return enrich(posts,out,now)
 
 def current_revision(row, posts, cfg):
     source=posts.get(row.get('post_id')) or {}

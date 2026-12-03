@@ -128,3 +128,19 @@ def test_gold_terminal_failure_is_visible_but_old_failure_not_resurrected(tmp_pa
     assert r.snapshot()['feeds']['gold']['failure_rule']=='http_503'
     state['last_success_at']=201
     assert r.snapshot()['feeds']['gold']['failure_rule'] is None
+
+
+def test_announcement_removal_reason_and_retention_are_read_only():
+    data=dict(enabled=True,state='current',processing=[dict(kind='reset_unspecified',status='expired',outcome='display_ended_unconfirmed',published_at=100,display_until=200,timezone=None,timezone_basis='not_stated',retention_basis='unknown_tomorrow_civil_envelope',evidence=['Tomorrow, we reset again.'])])
+    projected=r.announcement_projection(data)
+    assert projected['result']=='display_ended_unconfirmed'
+    assert projected['processing'][0]['timezone'] is None
+    data['processing'][0]['outcome']='official_completed'
+    assert r.announcement_projection(data)['result']=='official_completed'
+
+
+def test_device_history_does_not_invent_live_network_or_retry():
+    out=r.device_snapshot({},dict(devices={'private':dict(observed_at=500,network_fetch_at=490,network_failure_at=450,network_failure_stage='dns',next_retry_at=600)}))['devices'][0]
+    assert out['fetch_at']==490 and out['failure_stage']=='dns' and out['failure_at']==450
+    assert out['next_retry_at'] is None
+    assert r.device_snapshot({},dict(devices={'private':dict(observed_at=500)}))['devices'][0]['fetch_at'] is None

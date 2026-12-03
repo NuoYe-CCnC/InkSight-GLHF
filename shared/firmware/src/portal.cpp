@@ -2,6 +2,8 @@
 #include "config.h"
 #include "storage.h"
 #include "network.h"
+#include "network_diag.h"
+#include <esp_wifi.h>
 
 #include <WiFi.h>
 #include <WebServer.h>
@@ -113,14 +115,20 @@ static bool findSavedWiFiPassword(const String &targetSsid, String &passOut) {
 }
 
 static bool connectPortalWiFi(const String &ssid, const String &pass) {
+    networkDiagRound("portal");
+    networkDiagAttempt(-1,ssid.c_str(),WIFI_TIMEOUT,false);
     Serial.printf("Portal: connecting to %s\n", ssid.c_str());
     wifiConnecting = true;
     lastWifiError  = "";
 
     WiFi.mode(WIFI_AP_STA);
-    WiFi.begin(ssid.c_str(), pass.c_str());
-
+    networkDiagSnapshot("portal-after-mode");
+    networkDiagStep(NetworkDiagStep::BeforeBegin);
+    wl_status_t beginStatus=WiFi.begin(ssid.c_str(), pass.c_str());
     unsigned long t0 = millis();
+    networkDiagStep(NetworkDiagStep::AfterBegin,(int)beginStatus);
+    networkDiagSnapshot("portal-begin-return");
+    networkDiagStep(NetworkDiagStep::Waiting);
     while (WiFi.status() != WL_CONNECTED && millis() - t0 < (unsigned long)WIFI_TIMEOUT) {
         delay(300);
         Serial.print(".");
@@ -128,8 +136,13 @@ static bool connectPortalWiFi(const String &ssid, const String &pass) {
     Serial.println();
 
     wifiConnecting = false;
+    wifi_ap_record_t associatedAp = {};
+    bool associated=esp_wifi_sta_get_ap_info(&associatedAp)==ESP_OK &&
+        ssid.length()==strnlen((const char*)associatedAp.ssid,32) &&
+        memcmp(ssid.c_str(),associatedAp.ssid,ssid.length())==0;
+    networkDiagResult(WiFi.status()==WL_CONNECTED,(int)WiFi.status(),associated,(uint32_t)WiFi.localIP()!=0);
 
-    if (WiFi.status() == WL_CONNECTED) {
+    if (WiFi.status() == WL_CONNECTED && associated && (uint32_t)WiFi.localIP()!=0) {
         wifiConnected = true;
         lastWifiError = "";
         Serial.printf("WiFi OK  IP=%s\n", WiFi.localIP().toString().c_str());
@@ -155,7 +168,7 @@ static void sendPortalConnectSuccess() {
     savePendingPairCode(pairCode);
     Serial.printf("[PAIR] local pair code: %s\n", pairCode.c_str());
     String response = String("{\"ok\":true,\"pair_code\":\"") + pairCode +
-                      "\",\"list\":" + buildWiFiListJson() + "}";
+                      "\",\"saved\":true,\"associated\":true,\"ip_acquired\":true,\"data_verified\":false,\"list\":" + buildWiFiListJson() + "}";
     Serial.printf("Sending response: %s\n", response.c_str());
     webServer.send(200, "application/json", response);
 
@@ -264,7 +277,7 @@ void startCaptivePortal() {
     // ── Route: WiFi connection status ──────────────────────────
     webServer.on("/status", HTTP_GET, []() {
         String json = "{\"state\":\"";
-        if (WiFi.status() == WL_CONNECTED) {
+        if (WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP()!=0) {
             json += "connected\",\"ip\":\"" + WiFi.localIP().toString() + "\"";
         } else if (wifiConnecting) {
             json += "connecting\"";
@@ -313,8 +326,8 @@ void startCaptivePortal() {
             sendPortalConnectSuccess();
         } else {
             String msg;
-            if (lastWifiError == "NO_SSID")    msg = "找不到该网络";
-            else if (lastWifiError == "AUTH_FAIL") msg = "密码错误";
+            if (lastWifiError == "NO_SSID")    msg = "暂未发现该网络；请核对名称及2.4GHz广播";
+            else if (lastWifiError == "AUTH_FAIL") msg = "认证或关联失败；请核对网络和密码";
             else                                   msg = "连接超时，请重试";
             
             Serial.printf("Sending error response: %s\n", msg.c_str());

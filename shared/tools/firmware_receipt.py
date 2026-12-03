@@ -20,7 +20,7 @@ def verified_receipt(line,build_id):
         if type(data.get(key)) is int and 0 < data[key] <= 64*1024*1024:
             result[key] = data[key]
     for key in ('announcement_schema_max','announcement_event_id','announcement_revision','announcement_delivery_state','payload_id','membership_schema_max','membership_date_type','membership_date',
-                'membership_precision','membership_state','membership_text','document_ts'):
+                'membership_precision','membership_state','membership_text','document_ts','network_fetch_at','network_failure_at','network_failure_stage'):
         if key in data and isinstance(data[key],(str,int)) and len(str(data[key]))<=160:
             result[key]=data[key]
     return result

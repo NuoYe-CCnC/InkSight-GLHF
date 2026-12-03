@@ -156,10 +156,13 @@ def process(s,cfg,now,live_clock,caller,api):
     for q in list(s['queue']):
         if not all(trusted(p,cfg) for p in q.get('posts',[])):continue
         post=next((p for p in q['posts'] if p['id']==q['post_id']),None)
-        row=explicit.classify(post,q['posts'],cfg,now) if post else None
-        if row:
-            _accept(s,[row],now);api._disposition(s,q,'processed','bounded_explicit_grant',now)
-            s['queue'].remove(q);local.append(row['event_id'])
+        from .codex_event_lifecycle import literal_rounds
+        rows=literal_rounds(post,now) if post else []
+        row=explicit.classify(post,q['posts'],cfg,now) if post and not rows else None
+        if row:rows=[row]
+        if rows:
+            _accept(s,rows,now);api._disposition(s,q,'processed','bounded_literal_rounds' if not row else 'bounded_explicit_grant',now)
+            s['queue'].remove(q);local.extend(r['event_id'] for r in rows)
     if local:
         s.update(last_local_reevaluation_at=now,last_success_at=now,last_result='local_rules_success')
         s['local_reevaluations']=(s.get('local_reevaluations',[])+[dict(at=now,version=explicit.VERSION,event_ids=local,paid_sends=0)])[-40:]

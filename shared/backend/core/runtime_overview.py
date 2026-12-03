@@ -84,7 +84,11 @@ def device_snapshot(cloud, receipts):
         cap = row.get('capability')
         build = row.get('build_id')
         rows.append({'contact_at': stamp(row.get('observed_at')),
-                     'capability': cap if type(cap) is int and cap in {1, 2, 3} else None,
+                     'capability': cap if type(cap) is int and cap in {1, 2, 3, 4} else None,
+                     'fetch_at':stamp(row.get('network_fetch_at')),
+                     'failure_at':stamp(row.get('network_failure_at')),
+                     'failure_stage':row.get('network_failure_stage') if row.get('network_failure_stage') in {'wifi-scan','wifi-association','wifi-authentication','ip-dhcp','dns','tls','http','json'} else None,
+                     'next_retry_at':None,
                      'build_id': build if isinstance(build, str) and re.fullmatch(r'[A-Za-z0-9._-]{1,80}', build) else None})
         for field in ('flash_size_bytes', 'psram_size_bytes'):
             if type(row.get(field)) is int and 0 < row[field] <= 64*1024*1024:
@@ -122,7 +126,16 @@ def announcement_projection(data):
     def code(value):
         return value if isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}', value) else None
     publish_failed = any(r.get('event_id') == event.get('event_id') and r.get('revision') == event.get('revision') and r.get('outstanding_failure') for r in pub.get('publication_attempts', []) if isinstance(r, dict))
-    return {'result': result, 'source_at': stamp(event.get('published_at') or event.get('public_published_at')) or max((stamp(r.get('published_at')) or 0 for r in originals), default=0) or None,
+    processing=[]
+    for row in data.get('processing',[])[:8]:
+        if not isinstance(row,dict):continue
+        processing.append({k:row.get(k) for k in ('kind','status','outcome','timezone','timezone_basis','retention_basis')} |
+            {k:stamp(row.get(k)) for k in ('published_at','target_at','display_until')} |
+            {'source_url':safe_link(row.get('source_url')),'evidence':[q[:500] for q in row.get('evidence',[])[:2] if isinstance(q,str)]})
+    if not event and result=='no_active_event' and processing:
+        outcome=processing[0].get('outcome')
+        if outcome in {'official_completed','official_retracted','display_ended_unconfirmed','needs_confirmation'}:result=outcome
+    return {'result': result, 'processing':processing, 'source_at': stamp(event.get('published_at') or event.get('public_published_at')) or max((stamp(r.get('published_at')) or 0 for r in originals), default=0) or None,
             'checked_at': stamp(data.get('last_attempt_at')), 'success_at': stamp(data.get('last_success_at')),
             'failure_stage': code(failure.get('stage')), 'failure_rule': code(failure.get('rule')),
             'failure_field': code(failure.get('field')), 'analysis_result': code(model.get('last_result')),

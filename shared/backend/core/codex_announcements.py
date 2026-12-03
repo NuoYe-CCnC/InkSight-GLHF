@@ -117,7 +117,7 @@ def _revisions(state, cfg, now, context):
              and (public_events.trusted(p,cfg) or cfg.get('official_changelog_enabled') and p.get('source_type')=='official_changelog' and p.get('verified_origin')=='https://learn.chatgpt.com/docs/changelog')]
     revisions, rejected = parser.parse_posts(posts, now=now,
         max_horizon_seconds=cfg["max_forecast_days"] * 86400, series_records=state.get("series_records"))
-    deterministic={r['post_id'] for r in revisions if r.get('event_schema')==3}
+    deterministic={r['post_id'] for r in revisions if r.get('event_schema') in {3,4}}
     revisions.extend(r for r in analysis_pipeline.snapshot().get('revisions',[]) if r['post_id'] not in deterministic and analysis_pipeline.current_revision(r,state.get('posts') or {},cfg))
     revisions.extend(codex_banked_rules.revisions(posts,now,state.get('series_records') or []))
     revisions.extend(_retirements(state,revisions,now,cfg))
@@ -155,19 +155,19 @@ def _snapshot(state, cfg, now, context, *, show_reset=True):
             valid_until=min(valid_until,context['plan_valid_until'])
         if valid_until<=now:continue
         keys=('kind','status','target_at','expires_at','post_id','published_at','source_url','source_author','confidence','delivery_state','source_type','event_schema',
-              'event_id','revision','time_type','range_start_at','range_end_at','display_date','time_relation','source_time_zone','time_basis','plan_scope','grant_count','stages','related_post_ids','related_event_ids','event_phase')
+              'event_id','revision','time_type','range_start_at','range_end_at','display_date','time_relation','source_time_zone','time_basis','plan_scope','grant_count','stages','related_post_ids','related_event_ids','event_phase','retention_version','retention_basis','display_until','timezone_basis','time_precision','completion_state','semantic_id')
         event={k:row.get(k) for k in keys}
-        if row.get('event_schema')==3 or cfg.get('authors') is not None:
-            event.update(event_schema=3,delivery_state=row.get('delivery_state') or 'expected',source_type=row.get('source_type') or 'x')
+        if row.get('event_schema') in {3,4} or cfg.get('authors') is not None:
+            event.update(event_schema=row.get('event_schema') if row.get('event_schema') in {3,4} else 3,delivery_state=row.get('delivery_state') or 'expected',source_type=row.get('source_type') or 'x')
         event.update(valid_until=valid_until,account_plan_known=bool(context.get("plan")),expiry_origin_at=row.get('expiry_origin_at',row['original_published_at']),
                      canonical_source_url=row['source_url'] if row.get('source_type')=='official_changelog' else parser.canonical_source_url(row['source_url'],row['source_author'],row['post_id']),
                      field_sources={key:(f"https://x.com/{row['source_author']}/status/{value['post_id']}" if isinstance(value,dict) and value.get('post_id') in (state.get('posts') or {}) else value) for key,value in row.get('field_sources',{}).items()},evidence_post_ids=row['evidence']['post_ids'])
-        if view.valid_event(event,kind,3 if event.get('event_schema')==3 else 2,now):result[kind]=event
+        if view.valid_event(event,kind,event.get('event_schema') or 2,now):result[kind]=event
     selected=min((e for k,e in result.items() if k in view.KINDS and e and (show_reset or k!='reset_grant')),
         key=parser.event_sort_key,default=None)
     result.update(selected_event=selected,canonical_source_url=selected['canonical_source_url'] if selected else None,
                   target_author=selected['source_author'] if selected else cfg['target_handle'].lower())
-    if selected and selected.get('event_schema')==3:result['schema_version']=3
+    if selected and selected.get('event_schema') in {3,4}:result['schema_version']=selected['event_schema']
     return result,rejected
 
 
@@ -183,6 +183,28 @@ def snapshot(*, now=None, config=None, context=None) -> dict:
         return result
     except (state_store.StateStoreError, ValueError, TypeError, KeyError):
         return dict(empty, enabled=True)
+
+
+def processing_explanation(state,cfg,now,context):
+    """Bounded public evidence, independent of last transport error or UI cache."""
+    rows,_=_revisions(state,cfg,now,context)
+    latest={r['event_id']:r for r in rows}
+    out=[]
+    for r in sorted(latest.values(),key=lambda r:(r['published_at'],r.get('semantic_id')=='next_reset',r['event_id']),reverse=True)[:8]:
+        status=r.get('status')
+        reason=('user_confirmed' if r.get('kind')=='reset_grant' and observations.user_confirmed(r) else
+                'official_completed' if status=='fulfilled' else 'official_retracted' if status=='retracted' else
+                'display_ended_unconfirmed' if r.get('expires_at',0)<=now else
+                'source_unavailable' if status=='unavailable' else 'needs_confirmation' if status=='uncertain' else 'active')
+        quotes=[]
+        for value in r.get('field_sources',{}).values():
+            if isinstance(value,dict) and isinstance(value.get('quote'),str):quotes.append(value['quote'][:500])
+        out.append(dict(event_id=r['event_id'],status=status,outcome=reason,kind=r['kind'],
+            source_url=parser.canonical_source_url(r.get('source_url'),r.get('source_author'),r.get('post_id')),
+            published_at=r['published_at'],target_at=r.get('target_at'),display_until=r.get('expires_at'),
+            timezone=r.get('source_time_zone'),timezone_basis=r.get('timezone_basis') or ('explicit_or_verified_context' if r.get('source_time_zone') else 'not_stated'),
+            retention_basis=r.get('retention_basis') or r.get('time_basis'),evidence=list(dict.fromkeys(quotes))[:2]))
+    return out
 
 
 def diagnostics(*, now=None) -> dict:
@@ -220,6 +242,7 @@ def diagnostics(*, now=None) -> dict:
                 'series_records':state.get('series_records',[]),
                 'event_history':list((state.get('event_history') or {}).values())[-50:],
                 'recent_candidates':_candidate_diagnostics(state,active,now,cfg),
+                'processing':processing_explanation(state,cfg,now,context),
                 'next_query_at':_next_query_time(config,state,cfg,now,context,active),
                 'last_error':state.get('last_error'),'request_trace':state.get('request_trace',[]),
                 'publication':_publication_diagnostics(active),'account_observation':observations.snapshot(now),

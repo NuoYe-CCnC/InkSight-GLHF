@@ -3,6 +3,9 @@
 #include "storage.h"
 #include "certs.h"
 #include "audio.h"
+#include "network_diag.h"
+#include <esp_wifi.h>
+#include <esp_timer.h>
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -29,6 +32,17 @@ bool g_userAborted = false;
 bool g_suppressAbortCheck = false;
 static NetworkFailureStage g_networkFailureStage = NetworkFailureStage::None;
 static unsigned long g_networkRoundStartedAt = 0;
+// Bounded RTC history survives deep sleep, never stores SSID/IP/credentials.
+RTC_DATA_ATTR static uint32_t networkHistoryMagic = 0;
+RTC_DATA_ATTR static int64_t networkLastFetchAt = 0;
+RTC_DATA_ATTR static int64_t networkLastFailureAt = 0;
+RTC_DATA_ATTR static uint8_t networkPreviousFailure = 0;
+static void ensureNetworkHistory() {
+    if (networkHistoryMagic != 0x4e533031) {
+        networkHistoryMagic=0x4e533031;networkLastFetchAt=0;networkLastFailureAt=0;networkPreviousFailure=0;
+    }
+}
+static int64_t networkKnownTime() { time_t t=time(nullptr);return t>=1672502400LL ? (int64_t)t : 0; }
 
 const char *networkFailureStageName(NetworkFailureStage stage) {
     switch (stage) {
@@ -48,6 +62,8 @@ NetworkFailureStage networkLastFailureStage() { return g_networkFailureStage; }
 
 static void markNetworkFailure(NetworkFailureStage stage, const char *detail = nullptr) {
     g_networkFailureStage = stage;
+    ensureNetworkHistory();networkPreviousFailure=(uint8_t)stage;networkLastFailureAt=networkKnownTime();
+    networkDiagIo("failure-stage",(int)stage);
     Serial.printf("[NET][FAIL] stage=%s", networkFailureStageName(stage));
     if (detail && *detail) Serial.printf(" detail=%s", detail);
     Serial.println();
@@ -96,21 +112,48 @@ static QueueHandle_t gVoiceWsEventQueue = nullptr;
 
 // Associate with a single AP and wait up to timeoutMs. Returns true on
 // success. Returns false on timeout/abort (g_userAborted set on abort).
-static bool tryAssociate(const String &ssid, const String &pass, unsigned long timeoutMs,
-                         bool scanKnown, bool visible) {
-    Serial.printf("[NET][ASSOC] ssid=%s visible=%s timeout=%lums ", ssid.c_str(),
-                  scanKnown ? (visible ? "yes" : "no-or-hidden") : "unknown", timeoutMs);
-    WiFi.mode(WIFI_STA);
-    WiFi.disconnect();
-    WiFi.begin(ssid.c_str(), pass.c_str());
+static bool associatedWithTarget(const String &ssid) {
+    wifi_ap_record_t ap = {};
+    return esp_wifi_sta_get_ap_info(&ap)==ESP_OK &&
+        ssid.length()==strnlen((const char*)ap.ssid,32) &&
+        memcmp(ssid.c_str(),ap.ssid,ssid.length())==0;
+}
 
+static bool tryAssociate(const String &ssid, const String &pass, unsigned long timeoutMs,
+                         bool scanKnown, bool visible, int slot) {
+    networkDiagAttempt(slot,ssid.c_str(),timeoutMs,visible);
+#if INKSIGHT_WIFI_DIAGNOSTICS
+    Serial.printf("[NET][ASSOC] slot=%d visible=%s timeout=%lums ",slot,
+                  scanKnown ? (visible ? "yes" : "no-or-hidden") : "unknown",timeoutMs);
+#else
+    Serial.printf("[NET][ASSOC] slot=%d visible=%s timeout=%lums ", slot,
+                  scanKnown ? (visible ? "yes" : "no-or-hidden") : "unknown", timeoutMs);
+#endif
+    WiFi.mode(WIFI_STA);
+    networkDiagSnapshot("attempt-after-mode");
+    networkDiagStep(NetworkDiagStep::Disconnecting);
+    bool disconnected=WiFi.disconnect();
+    networkDiagStep(NetworkDiagStep::Disconnecting,(int)disconnected);
+    networkDiagStep(NetworkDiagStep::BeforeBegin);
+    wl_status_t beginStatus=WiFi.begin(ssid.c_str(), pass.c_str());
     unsigned long t0 = millis();
+    networkDiagStep(NetworkDiagStep::AfterBegin,(int)beginStatus);
+    networkDiagSnapshot("begin-return");
+    networkDiagStep(NetworkDiagStep::Waiting);
     while (WiFi.status() != WL_CONNECTED) {
-        if (checkAbort()) return false;
+        if (checkAbort()) {
+            networkDiagResult(false,(int)WiFi.status(),associatedWithTarget(ssid),(uint32_t)WiFi.localIP()!=0);
+            return false;
+        }
         if (millis() - t0 > timeoutMs) {
             wl_status_t status = WiFi.status();
+            bool associated=associatedWithTarget(ssid);
+            bool hasIp=(uint32_t)WiFi.localIP()!=0;
+            networkDiagResult(false,(int)status,associated,hasIp);
             Serial.printf("TIMEOUT status=%d\n", (int)status);
-            if (status == WL_CONNECT_FAILED) {
+            if (associated && !hasIp) {
+                markNetworkFailure(NetworkFailureStage::IP,"associated-without-ip");
+            } else if (status == WL_CONNECT_FAILED) {
                 markNetworkFailure(NetworkFailureStage::Authentication, "connect-failed");
             } else if (status == WL_NO_SSID_AVAIL) {
                 markNetworkFailure(NetworkFailureStage::Scan, "ssid-unavailable");
@@ -124,12 +167,13 @@ static bool tryAssociate(const String &ssid, const String &pass, unsigned long t
     }
     IPAddress ip = WiFi.localIP();
     if ((uint32_t)ip == 0) {
+        networkDiagResult(false,(int)WiFi.status(),associatedWithTarget(ssid),false);
         markNetworkFailure(NetworkFailureStage::IP, "dhcp-no-address");
         WiFi.disconnect();
         return false;
     }
-    Serial.printf("OK ip=%s rssi=%d channel=%d\n", ip.toString().c_str(),
-                  WiFi.RSSI(), WiFi.channel());
+    networkDiagResult(true,(int)WiFi.status(),associatedWithTarget(ssid),true);
+    Serial.printf("OK ip-acquired=yes rssi=%d channel=%d\n", WiFi.RSSI(), WiFi.channel());
     return true;
 }
 
@@ -137,13 +181,22 @@ bool connectWiFi() {
     g_userAborted = false;
     g_networkFailureStage = NetworkFailureStage::None;
     g_networkRoundStartedAt = millis();
+    networkDiagRound("bounded");
 
     // Scan once for observability. Hidden SSIDs are still attempted.
     int count = getWiFiCount();
     bool visible[MAX_WIFI_NETWORKS] = {false, false, false, false, false};
     bool scanKnown = false;
     WiFi.mode(WIFI_STA);
+    networkDiagSnapshot("after-mode-before-scan:async0-hidden1-activeRequested-max300-channel0");
+    const int64_t scanStartedUs=esp_timer_get_time();
     int scanCount = WiFi.scanNetworks(false, true);
+#if INKSIGHT_WIFI_DIAGNOSTICS
+    Serial.printf("[ND][SCAN_RESULT] us=%llu duration_us=%llu result=%d\n",
+        (unsigned long long)esp_timer_get_time(),
+        (unsigned long long)(esp_timer_get_time()-scanStartedUs),scanCount);
+#endif
+    networkDiagSnapshot("scan-return");
     if (scanCount >= 0) {
         scanKnown = true;
         Serial.printf("[NET][SCAN] found=%d configured=%d\n", scanCount, count);
@@ -153,25 +206,34 @@ bool connectWiFi() {
             for (int j = 0; j < scanCount; j++) {
                 if (WiFi.SSID(j) == configured) {
                     visible[i] = true;
-                    Serial.printf("[NET][SCAN] slot=%d ssid=%s visible=yes rssi=%d channel=%d\n",
-                                  i, configured.c_str(), WiFi.RSSI(j), WiFi.channel(j));
+#if INKSIGHT_WIFI_DIAGNOSTICS
+                    networkDiagTarget(i,true,WiFi.channel(j),WiFi.RSSI(j),WiFi.encryptionType(j));
+#else
+                    Serial.printf("[NET][SCAN] slot=%d visible=yes rssi=%d channel=%d\n",
+                                  i, WiFi.RSSI(j), WiFi.channel(j));
+#endif
                     break;
                 }
             }
             if (!visible[i]) {
-                Serial.printf("[NET][SCAN] slot=%d ssid=%s visible=no-or-hidden\n",
-                              i, configured.c_str());
+#if INKSIGHT_WIFI_DIAGNOSTICS
+                networkDiagTarget(i,false,0,0,-1);
+#else
+                Serial.printf("[NET][SCAN] slot=%d visible=no-or-hidden\n", i);
+#endif
             }
         }
     } else {
         Serial.printf("[NET][SCAN] failed code=%d; association will still be attempted\n", scanCount);
     }
+    networkDiagSnapshot("before-scanDelete");
     WiFi.scanDelete();
+    networkDiagSnapshot("after-scanDelete");
 
     // Try preferred plus one fallback only; connection and complete sweep are bounded.
     if (count <= 0) {
         if (cfgSSID.length() == 0) return false;
-        if (!tryAssociate(cfgSSID, cfgPass, WIFI_CONNECT_ATTEMPT_MS, scanKnown, false)) return false;
+        if (!tryAssociate(cfgSSID, cfgPass, WIFI_CONNECT_ATTEMPT_MS, scanKnown, false, -1)) return false;
     } else {
         bool associated = false;
         int tries = min(count, 1 + WIFI_MAX_FALLBACK_TRIES);
@@ -187,7 +249,7 @@ bool connectWiFi() {
             unsigned long remaining = (unsigned long)WIFI_CONNECT_ROUND_MS - elapsed;
             unsigned long attemptLimit = min((unsigned long)WIFI_CONNECT_ATTEMPT_MS, remaining);
             Serial.printf("[WIFI] Trying network %d/%d (bounded total=%d)\n", i + 1, tries, count);
-            if (tryAssociate(ssid, pass, attemptLimit, scanKnown, visible[i])) {
+            if (tryAssociate(ssid, pass, attemptLimit, scanKnown, visible[i], i)) {
                 // Promote the connected network to primary so cfgSSID/cfgPass
                 // reflect this connection only; saved preference order is unchanged.
                 cfgSSID = ssid;
@@ -198,6 +260,7 @@ bool connectWiFi() {
             if (g_userAborted) return false;
         }
         if (!associated) {
+            networkDiagSnapshot("bounded-round-failed");
             if (g_networkFailureStage == NetworkFailureStage::None) {
                 markNetworkFailure(scanKnown ? NetworkFailureStage::Scan
                                              : NetworkFailureStage::Association,
@@ -272,6 +335,7 @@ bool connectWiFi() {
     postHeartbeat(true);
     g_networkFailureStage = NetworkFailureStage::None;
     Serial.printf("[NET][READY] wifi+ip elapsed=%lums\n", millis() - g_networkRoundStartedAt);
+    networkDiagSnapshot("round-ready");
     return true;
 }
 
@@ -365,6 +429,7 @@ static bool beginHttpForUrl(HTTPClient &http, WiFiClient &plainClient, WiFiClien
 }
 
 static bool resolveUrlHost(const String &url, IPAddress &resolved) {
+    networkDiagIo("dns-start");
     int scheme = url.indexOf("://");
     int start = scheme >= 0 ? scheme + 3 : 0;
     int end = url.indexOf('/', start);
@@ -379,6 +444,7 @@ static bool resolveUrlHost(const String &url, IPAddress &resolved) {
         return false;
     }
     if (resolved.fromString(host)) {
+        networkDiagIo("dns-literal-ok");
         Serial.printf("[NET][DNS] host=%s literal=%s\n", host.c_str(), resolved.toString().c_str());
         return true;
     }
@@ -386,6 +452,7 @@ static bool resolveUrlHost(const String &url, IPAddress &resolved) {
         markNetworkFailure(NetworkFailureStage::DNS, host.c_str());
         return false;
     }
+    networkDiagIo("dns-ok");
     Serial.printf("[NET][DNS] host=%s ip=%s\n", host.c_str(), resolved.toString().c_str());
     return true;
 }
@@ -958,6 +1025,7 @@ bool fetchBMP(bool nextMode, bool *isFallback, String *renderedModeIdOut) {
 // ── Fetch structured payload (JSON v1) from backend ─────────
 // 与 fetchBMP 同构：URL/鉴权/TLS/重试；响应体读入 PSRAM 后解析进 JsonDocument。
 bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshOut) {
+    networkDiagIo("fetch-json-start");
     if (modeIdOut) *modeIdOut = "";
     if (pendingRefreshOut) *pendingRefreshOut = false;
     String mac = WiFi.macAddress();
@@ -1022,7 +1090,9 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
             if (cfgDeviceToken.length() > 0) http.addHeader("X-Device-Token", cfgDeviceToken);
         }
 
+        networkDiagIo("http-get-start-includes-tls");
         int code = http.GET();
+        networkDiagIo("http-get-result",code);
         if (code != 200) {
             if (code < 0 && useSSL) {
                 char tlsError[96] = {0};
@@ -1065,7 +1135,9 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
             return false;
         }
         WiFiClient *stream = http.getStreamPtr();
+        networkDiagIo("body-read-start",contentLen);
         bool okRead = readExact(stream, buf, contentLen);
+        networkDiagIo("body-read-result",okRead?contentLen:-1);
         http.end();
         if (!okRead) {
             free(buf);
@@ -1075,6 +1147,7 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
         }
         buf[contentLen] = 0;
         DeserializationError err = deserializeJson(doc, buf, contentLen);
+        networkDiagIo("json-parse-result",(int)err.code());
         free(buf);
         if (err) {
             Serial.printf("[STRUCT] JSON parse error: %s\n", err.c_str());
@@ -1098,7 +1171,7 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
         receipt["compatibility"] = "INKSIGHT_COMPAT_V1_SSD1677_N32R16";
         receipt["flash_size_bytes"] = ESP.getFlashChipSize();
         receipt["psram_size_bytes"] = ESP.getPsramSize();
-        receipt["announcement_schema_max"] = 3;
+        receipt["announcement_schema_max"] = 4;
         receipt["announcement_footer_schema"] = 1;
         receipt["membership_schema_max"] = 1;
         JsonObjectConst memberAi=doc["screen"]["pages"]["ai"].as<JsonObjectConst>();
@@ -1117,6 +1190,14 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
             receipt["membership_text"] = memberLine;
             receipt["document_ts"] = doc["ts"];
         }
+        ensureNetworkHistory();networkLastFetchAt=networkKnownTime();
+        receipt["network_fetch_at"] = networkLastFetchAt;
+        receipt["network_failure_at"] = networkLastFailureAt;
+        receipt["network_failure_stage"] = networkFailureStageName((NetworkFailureStage)networkPreviousFailure);
+        receipt["network_associated"] = WiFi.status()==WL_CONNECTED;
+        receipt["network_ip_acquired"] = (uint32_t)WiFi.localIP()!=0;
+        // A sleeping or disconnected device cannot promise its next retry.
+        receipt["network_next_retry_at"] = nullptr;
         receipt["network_json"] = true;
         receipt["payload_id"] = doc["screen"]["payload_id"] | "";
         receipt["physical_confirmed"] = false;

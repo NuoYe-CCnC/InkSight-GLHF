@@ -283,6 +283,8 @@ def parse_posts(posts, *, now, max_horizon_seconds=7*86400, series_records=None)
         if timing['time_type']=='unknown' or status=='expired':rejected.append(dict(post_id=post['id'],reason=timing['time_basis'] if status=='pending' else 'expired_or_far_future',accepted=status=='pending'))
     from .codex_public_events import enrich
     enhanced=enrich(posts,revisions,now,max_horizon_seconds)
+    from .codex_event_lifecycle import enrich as lifecycle_enrich
+    enhanced=lifecycle_enrich(posts,enhanced,now)
     tentative={r['post_id'] for r in enhanced if r.get('delivery_state')=='possible' and r['status']=='pending'}
     rejected=[r for r in rejected if r.get('post_id') not in tentative or r.get('reason') not in {'conditional_or_uncertain','uncertain_parent_context','codex_scope_missing','event_kind_missing'}]
     rejected.extend(dict(post_id=ident,reason='tentative_accepted',accepted=True) for ident in sorted(tentative))
@@ -300,6 +302,10 @@ def _completed(text):
 
 
 def event_sort_key(row):
+    # A newly stated independent round takes precedence over an older
+    # approximate round; selection never invents completion of that older one.
+    if row.get('semantic_id')=='next_reset':
+        return (-1,-row['published_at'],row.get('target_at') or 0,row.get('event_id',''),row['kind'])
     exact=finite(row.get('target_at')) and row.get('time_type','exact')=='exact'
     return (0 if exact else 1,row['target_at'] if exact else -row['published_at'],
             -row['published_at'],row.get('event_id',row.get('root_id','')),row['kind'])

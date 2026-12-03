@@ -1,10 +1,10 @@
 # InkSight-GLHF
 
-[中文](README.md) · [Documentation](docs/README.md) · [test.29 notes](docs/releases/v0.1.0-test.29.en.md)
+[中文](README.md) · [Documentation](docs/README.md) · [test.30 notes](docs/releases/v0.1.0-test.30.en.md)
 
 **See your remaining seven-day Codex quota in the Mac menu bar, and follow AI usage, Chinese technology briefs and gold prices on a desk-sized e-paper display.** The usage page can show DeepSeek balances, manual resets and subscription dates. App Store subscribers can opt in to reading their Plus renewal date.
 
-**[Download Mac App · Apple Silicon](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.29/InkSight-macOS-arm64.zip)** · [Prerelease and checksums](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/tag/v0.1.0-test.29)
+**[Download Mac App · Apple Silicon](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.30/InkSight-macOS-arm64.zip)** · [Prerelease and checksums](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/tag/v0.1.0-test.30)
 
 Requires **Apple Silicon and macOS 26.5+**; actually tested on 26.5.2. CPython 3.11.15 is bundled. This is a public test release, ad-hoc signed and **not Developer ID signed or Apple-notarized**. The physical display also requires supported hardware, wiring and a local firmware build. No generic ready-to-flash firmware is distributed.
 
@@ -52,12 +52,14 @@ This is **not an official product** of OpenAI, DeepSeek, Xiaomi or a hardware ve
 
 ## Validation, source and license
 
-test.29 combines the Is window-jitter repair, v3 notices, independent event analysis and durable budgets, personal receipt confirmation and a local runtime overview. See the [release notes](docs/releases/v0.1.0-test.29.en.md) for validation and device status. Blank-board setup, first launch on another Mac and prolonged outages remain unverified.
+test.30 combines the Is window-jitter repair, v3 notices, independent event analysis and durable budgets, personal receipt confirmation and a local runtime overview. See the [release notes](docs/releases/v0.1.0-test.30.en.md) for validation and device status. Blank-board setup, first launch on another Mac and prolonged outages remain unverified.
 
-For development, download [InkSight-Source.zip](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.29/InkSight-Source.zip); it is not an installer. See [contributing](CONTRIBUTING.md), [source setup](docs/FIRST_USE.zh-CN.md) and the [documentation index](docs/README.md).
+For development, download [InkSight-Source.zip](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.30/InkSight-Source.zip); it is not an installer. See [contributing](CONTRIBUTING.md), [source setup](docs/FIRST_USE.zh-CN.md) and the [documentation index](docs/README.md).
 
 Project-owned code and four release messages use [`GPL-3.0-only`](LICENSE). Third-party code, fonts, news and services keep their own terms. Neither MiSans files nor generated glyph data are distributed in the repository, App source template or source ZIP. The previews are raster output, not font files. See [license scope](LICENSE-SCOPE.md), [third-party notices](THIRD_PARTY_NOTICES.md), [image provenance](docs/images/README.md) and [SBOM](SBOM.json).
 
 ## Reset notices and runtime status
 
 [v3 notes](docs/CODEX_FORECAST_V3.en.md) · [中文](docs/CODEX_FORECAST_V3.zh-CN.md) · [runtime overview](docs/RUNTIME_OVERVIEW.en.md). Possible/rolling notices, isolated events and independent personal confirmation are included. Full new wording requires a device with confirmed v3 capability; older devices receive the safe compatible subset. The overview separates local checking, cloud readback and device receipts.
+
+Forecast v4 separates previous completion, the next plan and local display expiry; network status reports evidence rather than assumed connectivity. [Details](docs/CODEX_FORECAST_V4.en.md).

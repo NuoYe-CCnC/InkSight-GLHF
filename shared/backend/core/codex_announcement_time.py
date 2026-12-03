@@ -84,8 +84,10 @@ def parse_time(text, published_at, *, parents=(), original_at=None, horizon=7*86
     day_end=datetime.combine(day+timedelta(days=1),datetime.min.time(),zone)
     if day_end.timestamp()>published_at+horizon:return dict(result,time_basis='time_out_of_range')
     # "by midnight" is end-of-day, not the start of the same day.
-    end_phrase=re.search(r"\b(?:end of (?:today|tomorrow|the day)|by midnight|before midnight)\b|(?:今天|明天|当天)结束前",lowered)
-    if end_phrase:return exact(day_end.timestamp(),'explicit_day_end')
+    end_phrase=re.search(r"\b(?:eod|end of (?:today|tomorrow|(?:the )?day)|by midnight|before midnight)\b|(?:今天|明天|当天)结束前",lowered)
+    if end_phrase:
+        result['time_relation']='before'
+        return exact(day_end.timestamp(),'explicit_day_end')
     clocks=re.findall(r"(?<![\d:-])(\d{1,2})(?::([0-5]\d))?\s*(am|pm)\b",lowered)
     if not clocks:clocks=[(m[1],m[2],'') for m in re.finditer(r"(?<![\d:-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:+-])",lowered)]
     if re.search(r'\bnoon\b',lowered):clocks.append(('12','0',''))

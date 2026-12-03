@@ -38,24 +38,29 @@ inline bool announcementSource(JsonObjectConst event) {
 inline bool codexAnnouncementValid(JsonObjectConst e,const char *kind,int schema,time_t now) {
     const char *phase=e["delivery_state"] | "expected";
     bool possible=!strcmp(phase,"possible"),rolling=!strcmp(phase,"rolling");
-    if (schema==3 && (!e["event_schema"].is<int>() || e["event_schema"].is<bool>() || e["event_schema"].as<int>()!=3 || !e["delivery_state"].is<const char *>())) return false;
-    if (!announcementKind(kind) || strcmp(e["kind"] | "",kind) || strcmp(e["status"] | "","pending") || strcmp(e["confidence"] | "",schema==3 && possible ? "tentative":"explicit")) return false;
+    if (schema>=3 && (!e["event_schema"].is<int>() || e["event_schema"].is<bool>() || e["event_schema"].as<int>()!=schema || !e["delivery_state"].is<const char *>())) return false;
+    if (!announcementKind(kind) || strcmp(e["kind"] | "",kind) || strcmp(e["status"] | "","pending") || strcmp(e["confidence"] | "",schema>=3 && possible ? "tentative":"explicit")) return false;
     if (schema<3 && (possible || rolling || !strcmp(e["source_type"] | "","official_changelog"))) return false;
-    if (schema==3 && !possible && !rolling && strcmp(phase,"expected")) return false;
+    if (schema>=3 && !possible && !rolling && strcmp(phase,"expected")) return false;
     double target=announcementNumber(e["target_at"]),expiry=announcementNumber(e["expires_at"]),valid=announcementNumber(e["valid_until"]),published=announcementNumber(e["published_at"]);
     if (!isfinite(expiry) || !isfinite(valid) || !isfinite(published) || !(0<published && published<=now && now<valid && valid<=expiry && expiry<=published+14*86400)) return false;
     if (schema==1) return isfinite(target) && valid<=target && target==expiry;
-    if ((schema!=2 && schema!=3) || !announcementSource(e) || !announcementToken(e["event_id"] | "",1,100) || !announcementToken(e["revision"] | "",24,24,false,true)) return false;
+    if ((schema!=2 && schema!=3 && schema!=4) || !announcementSource(e) || !announcementToken(e["event_id"] | "",1,100) || !announcementToken(e["revision"] | "",24,24,false,true)) return false;
+    bool extended=schema==4 && e["retention_version"].is<int>() && !e["retention_version"].is<bool>() && e["retention_version"].as<int>()==1;
+    if (schema==4) {
+        double origin=announcementNumber(e["expiry_origin_at"]);
+        if (!extended || !isfinite(origin) || origin!=published || expiry>origin+72*3600 || announcementNumber(e["display_until"])!=expiry || strcmp(e["completion_state"] | "","not_confirmed")) return false;
+    }
     const char *type=e["time_type"] | "";
     if (!strcmp(type,"exact")) {
         const char *relation=e["time_relation"] | "";
-        return isfinite(target) && valid<=target && target==expiry && (!strcmp(relation,"at") || !strcmp(relation,"before"));
+        return isfinite(target) && (extended ? target<=expiry && expiry<=target+6*3600 : valid<=target && target==expiry) && (!strcmp(relation,"at") || !strcmp(relation,"before"));
     }
     if (!e["target_at"].isNull()) return false;
-    if (schema==3 && !strcmp(type,"window")) { double lo=announcementNumber(e["range_start_at"]),hi=announcementNumber(e["range_end_at"]);return isfinite(lo) && isfinite(hi) && published<=lo && lo<hi && hi==expiry; }
+    if (schema>=3 && !strcmp(type,"window")) { double lo=announcementNumber(e["range_start_at"]),hi=announcementNumber(e["range_end_at"]);return isfinite(lo) && isfinite(hi) && published<=lo && lo<hi && hi==expiry; }
     if (!strcmp(type,"unknown")) {
         double origin=announcementNumber(e["expiry_origin_at"]);
-        return isfinite(origin) && 0<origin && origin<=published && expiry<=origin+86400;
+        return isfinite(origin) && 0<origin && origin<=published && expiry<=origin+(extended ? 72*3600 : 86400);
     }
     if (!strcmp(type,"date_range")) {
         double lo=announcementNumber(e["range_start_at"]),hi=announcementNumber(e["range_end_at"]);
@@ -76,11 +81,11 @@ inline JsonObjectConst codexSelectedAnnouncement(JsonObjectConst ai,time_t now,b
     JsonObjectConst snap=ai["announcements"].as<JsonObjectConst>();
     if (!snap["schema_version"].is<int>() || snap["schema_version"].is<bool>() || !snap["enabled"].is<bool>() || !snap["enabled"].as<bool>()) return JsonObjectConst();
     int schema=snap["schema_version"];
-    if (schema==2 || schema==3) {
+    if (schema==2 || schema==3 || schema==4) {
         JsonObjectConst e=snap["selected_event"].as<JsonObjectConst>();const char *kind=e["kind"] | "";
         if (strcmp(snap["target_author"] | "",e["source_author"] | "") || (!showReset && !strcmp(kind,"reset_grant")) || !codexAnnouncementValid(e,kind,schema,now) || strcmp(snap["canonical_source_url"] | "",e["canonical_source_url"] | "")) return JsonObjectConst();
         JsonObjectConst row=snap[kind].as<JsonObjectConst>();
-        const char *keys[]={"kind","status","confidence","target_at","expires_at","valid_until","published_at","time_relation","time_type","event_id","revision","canonical_source_url","source_author","post_id","range_start_at","range_end_at","display_date","expiry_origin_at","plan_scope","source_time_zone","delivery_state","source_type","event_schema","account_plan_known"};
+        const char *keys[]={"kind","status","confidence","target_at","expires_at","valid_until","published_at","time_relation","time_type","event_id","revision","canonical_source_url","source_author","post_id","range_start_at","range_end_at","display_date","expiry_origin_at","plan_scope","source_time_zone","delivery_state","source_type","event_schema","account_plan_known","retention_version","display_until","completion_state"};
         for (const char *key:keys) if (e[key]!=row[key]) return JsonObjectConst();
         return e;
     }

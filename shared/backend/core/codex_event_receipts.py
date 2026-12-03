@@ -14,7 +14,7 @@ def record(mac,receipt,now):
     mac=re.sub('[:-]','',mac).upper()
     if not re.fullmatch('[A-F0-9]{12}',mac):return False
     capability=receipt.get('announcement_schema_max')
-    if capability is not None and (type(capability) is not int or capability not in {1,2,3}):return False
+    if capability is not None and (type(capability) is not int or capability not in {1,2,3,4}):return False
     with state_store.file_lock(STATE_FILE,operation='device-event-receipt'):
         data,error=state_store.read_json(STATE_FILE)
         if error=='missing':data={'devices':{}}
@@ -24,6 +24,12 @@ def record(mac,receipt,now):
         data['devices'][mac]=dict(observed_at=now,capability=capability,build_id=receipt.get('build_id'),
             event_id=receipt.get('announcement_event_id'),revision=receipt.get('announcement_revision'),
             payload_id=receipt.get('payload_id'),document_ts=receipt.get('document_ts'),physical_confirmed=False)
+        for field in ('network_fetch_at','network_failure_at'):
+            value=receipt.get(field)
+            if type(value) is int and 1672502400<=value<=now+300:data['devices'][mac][field]=value
+        stage=receipt.get('network_failure_stage')
+        if stage in {'wifi-scan','wifi-association','wifi-authentication','ip-dhcp','dns','tls','http','json'}:
+            data['devices'][mac]['network_failure_stage']=stage
         for field in ('flash_size_bytes', 'psram_size_bytes'):
             if type(receipt.get(field)) is int and 0 < receipt[field] <= 64*1024*1024:
                 data['devices'][mac][field] = receipt[field]
@@ -37,7 +43,7 @@ def capability(mac):
     # Unknown boards receive the conservative v2 subset. No capability is
     # inferred from a matching App version or cloud document.
     value=row.get('capability')
-    return value if type(value) is int and value in {1,2,3} else 2
+    return value if type(value) is int and value in {1,2,3,4} else 2
 
 
 def diagnostics(event,publications):

@@ -33,7 +33,7 @@ def prepare(state,events,cfg,now):
         # never pretend an old observation was made at source publication.
         if not finite(first):first=previous.get('discovered_at',now)
         for old_key,row in plans.items():
-            if row['event_id']==e['event_id'] and old_key!=key and not row.get('attempted_at'):row['closed_reason']='superseded_phase'
+            if row['event_id']==e['event_id'] and old_key!=key and row.get('phase')!='display_end' and not row.get('attempted_at'):row['closed_reason']='superseded_phase'
         point=e.get('target_at') if e.get('time_type')=='exact' else None
         start=e.get('range_start_at') if e.get('time_type')=='window' else None
         if finite(start):
@@ -55,6 +55,15 @@ def prepare(state,events,cfg,now):
         if not row.get('attempted_at'):
             row.update(at=at,reason=reason,revision=e['revision'],display_expires_at=e['expires_at'])
             row.pop('closed_reason',None)
+    # One initial check and one display-end check per v4 semantic event.
+    # IDs and times are anchored to source evidence, never last_seen/restart.
+    # Existing per-day extra limit still applies, and reserve covers both.
+    for e in latest.values():
+        if e.get('event_schema')!=4 or e.get('personal_received') or e.get('status') not in {'pending','expired'}:continue
+        key=f"{e['event_id']}:display_end"
+        if key not in plans and e['expires_at']>now:
+            plans[key]=dict(event_id=e['event_id'],phase='display_end',at=e['expires_at'],reason='display_end_not_official_completion',
+                discovered_at=e.get('first_seen_at') or now,revision=e['revision'],display_expires_at=e['expires_at'])
     state['event_check_plans']=dict(list(plans.items())[-200:])
     state['extra_days']={k:v for k,v in state.get('extra_days',{}).items() if k>=datetime.fromtimestamp(now-14*86400,BJ).strftime('%Y-%m-%d')}
 

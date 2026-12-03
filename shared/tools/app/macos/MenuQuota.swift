@@ -220,7 +220,7 @@ struct MenuAnnouncements: Decodable {
         case selectedEvent = "selected_event", canonicalSourceURL = "canonical_source_url", targetAuthor = "target_author"
     }
     func selected(at now: Date) -> MenuAnnouncement? {
-        guard enabled, [1,2,3].contains(schemaVersion) else { return nil }
+        guard enabled, [1,2,3,4].contains(schemaVersion) else { return nil }
         let values = [("quota_reset",quotaReset),("reset_grant",resetGrant),("reset_unspecified",resetUnspecified)]
         if schemaVersion >= 2 {
             guard let event = selectedEvent, event.isActive(kind: event.kind, at: now, schema: schemaVersion),
@@ -276,6 +276,7 @@ struct MenuAnnouncement: Decodable, Equatable {
     let deliveryState: String?, sourceType: String?
     let accountPlanKnown: Bool?
     let eventSchema: Int?
+    let retentionVersion: Int?, displayUntil: Double?, completionState: String?
     let targetAt: Double?
     let expiresAt: Double, validUntil: Double, publishedAt: Double
     let timeRelation: String?, planScope: String?, sourceTimeZone: String?
@@ -284,6 +285,7 @@ struct MenuAnnouncement: Decodable, Equatable {
     let rangeStartAt: Double?, rangeEndAt: Double?, displayDate: String?, expiryOriginAt: Double?
     enum CodingKeys: String, CodingKey {
         case eventSchema = "event_schema", deliveryState = "delivery_state", sourceType = "source_type", accountPlanKnown = "account_plan_known"
+        case retentionVersion = "retention_version", displayUntil = "display_until", completionState = "completion_state"
         case kind, status, confidence, targetAt = "target_at", expiresAt = "expires_at"
         case validUntil = "valid_until", publishedAt = "published_at"
         case timeRelation = "time_relation", planScope = "plan_scope", sourceTimeZone = "source_time_zone"
@@ -303,24 +305,29 @@ struct MenuAnnouncement: Decodable, Equatable {
     func isActive(kind expected: String, at now: Date, schema: Int = 1) -> Bool {
         let stamp = now.timeIntervalSince1970
         guard ["quota_reset","reset_grant","reset_unspecified"].contains(kind), kind == expected,
-              status == "pending", confidence == (schema == 3 && deliveryState == "possible" ? "tentative" : "explicit"),
-              (schema == 3 || !["possible","rolling"].contains(deliveryState ?? "expected")),
-              (schema != 3 || (eventSchema == 3 && deliveryState != nil && ["possible","expected","rolling"].contains(deliveryState!))),
-              (schema == 3 || sourceType != "official_changelog"),
+              status == "pending", confidence == (schema >= 3 && deliveryState == "possible" ? "tentative" : "explicit"),
+              (schema >= 3 || !["possible","rolling"].contains(deliveryState ?? "expected")),
+              (schema < 3 || (eventSchema == schema && deliveryState != nil && ["possible","expected","rolling"].contains(deliveryState!))),
+              (schema >= 3 || sourceType != "official_changelog"),
               [expiresAt, validUntil, publishedAt].allSatisfy({ $0.isFinite }),
               0 < publishedAt, publishedAt <= stamp, stamp < validUntil,
               validUntil <= expiresAt, expiresAt <= publishedAt + 14 * 86400 else { return false }
         if schema == 1 { return targetAt.map { $0.isFinite && validUntil <= $0 && $0 == expiresAt } ?? false }
-        guard [2,3].contains(schema), checkedURL != nil,
+        guard [2,3,4].contains(schema), checkedURL != nil,
               eventID?.range(of: "^[A-Za-z0-9:_-]{1,100}$", options: .regularExpression) != nil,
               revision?.range(of: "^[a-f0-9]{24}$", options: .regularExpression) != nil else { return false }
+        let extended = schema == 4 && retentionVersion == 1
+        if schema == 4 {
+            guard extended, let origin=expiryOriginAt, origin.isFinite, origin==publishedAt,
+                  expiresAt<=origin+72*3600, displayUntil==expiresAt, completionState=="not_confirmed" else { return false }
+        }
         if timeType == "exact" {
-            return targetAt.map { $0.isFinite && validUntil <= $0 && $0 == expiresAt } == true && ["at","before"].contains(timeRelation)
+            return targetAt.map { $0.isFinite && (extended ? $0 <= expiresAt && expiresAt <= $0+6*3600 : validUntil <= $0 && $0 == expiresAt) } == true && ["at","before"].contains(timeRelation)
         }
         guard targetAt == nil else { return false }
-        if schema == 3 && timeType == "window", let lo=rangeStartAt, let hi=rangeEndAt { return lo.isFinite && hi.isFinite && publishedAt<=lo && lo<hi && hi==expiresAt }
+        if schema >= 3 && timeType == "window", let lo=rangeStartAt, let hi=rangeEndAt { return lo.isFinite && hi.isFinite && publishedAt<=lo && lo<hi && hi==expiresAt }
         if timeType == "unknown" {
-            return expiryOriginAt.map { $0.isFinite && 0 < $0 && $0 <= publishedAt && expiresAt <= $0 + 86400 } ?? false
+            return expiryOriginAt.map { $0.isFinite && 0 < $0 && $0 <= publishedAt && expiresAt <= $0 + (extended ? 72*3600 : 86400) } ?? false
         }
         if timeType == "date_range", let lo = rangeStartAt, let hi = rangeEndAt,
            lo.isFinite, hi.isFinite, 0 < lo, lo < hi, hi == expiresAt, hi-lo <= 25*3600 {

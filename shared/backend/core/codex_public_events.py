@@ -192,6 +192,16 @@ def for_capability(snapshot,max_schema):
     value=copy.deepcopy(snapshot)
     if value.get('schema_version',0)<=max_schema:return value
     event=value.get('selected_event') or {}
+    if value.get('schema_version')==4:
+        # Old displays can show the original bounded semantics, then expire.
+        event=dict(event)
+        if event.get('time_type')=='unknown':event['expires_at']=event.get('expiry_origin_at',event['published_at'])+86400
+        elif event.get('time_type')=='exact':event['expires_at']=event['target_at']
+        event['valid_until']=min(event['valid_until'],event['expires_at'])
+        event['event_schema']=3
+        value.update(schema_version=3,selected_event=event)
+        value[event['kind']]=copy.deepcopy(event)
+        if max_schema>=3:return value
     if max_schema>=2 and event.get('delivery_state')=='expected' and event.get('source_type','x')=='x' and event.get('time_type') in {'exact','date_range','unknown'}:
         value['schema_version']=2
         for key in ['selected_event','quota_reset','reset_grant','reset_unspecified']:

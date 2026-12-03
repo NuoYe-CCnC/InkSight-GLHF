@@ -88,13 +88,13 @@
     },
     {
       "path": "README.en.md",
-      "size": 7731,
-      "sha256": "69bd8b722b53210ae511c893df25d7d4040dc750ca220a8ff2d5dd327da4c562"
+      "size": 7922,
+      "sha256": "13a3b43c80909283e29bf2042ad2579c02ed070747a12ba4a33e924747308884"
     },
     {
       "path": "README.md",
-      "size": 6984,
-      "sha256": "a873c24baea88feaf5a65fc27cab66935f4a6095adf49b0de8a74d421ab22101"
+      "size": 7071,
+      "sha256": "c0e54325963b3288d5bc41a5d32490e52d8e7089f5266be735f890eb9ccbd48e"
     },
     {
       "path": "SBOM.json",
@@ -104,7 +104,7 @@
     {
       "path": "SECURITY.md",
       "size": 2673,
-      "sha256": "5c36b86b4684245f5d3d1d962b3181a348a86007b869a969f3ba8cdb7f702495"
+      "sha256": "b05303fc849dce231ee72104a9476c2759ce76e39f5dabf4ed406467e5372a12"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -142,6 +142,16 @@
       "sha256": "07f775b5ff9fa1bb7f932d02ad8a95b42a36a725e069b846ec5de11df36c3dda"
     },
     {
+      "path": "docs/CODEX_FORECAST_V4.en.md",
+      "size": 2299,
+      "sha256": "07bfa6a41c0b2013e9c2a37f5a0cfc3bbae4de0896f8df7795b033e97d1c10b4"
+    },
+    {
+      "path": "docs/CODEX_FORECAST_V4.zh-CN.md",
+      "size": 2347,
+      "sha256": "16025e950862c021e3f4c93aba1282a348d8ea7453929555d646ebf916f216e5"
+    },
+    {
       "path": "docs/CODEX_MULTISOURCE.zh-CN.md",
       "size": 3823,
       "sha256": "48e44426f98cf0cd4283ca5e0203b33242474823cb088209ad433d8686a4cc3b"
@@ -158,13 +168,13 @@
     },
     {
       "path": "docs/DOWNLOAD.en.md",
-      "size": 1320,
-      "sha256": "8b07a7325707c8163816d4fe782f44fee0661d89b88c5f27ab781b7ddf97a71a"
+      "size": 1394,
+      "sha256": "47ec9e7cd3e87043c7c7b83269cdbf7a76f9d6da872d18d6869e73958cc46a01"
     },
     {
       "path": "docs/DOWNLOAD.zh-CN.md",
-      "size": 3787,
-      "sha256": "556dd7bb525689a005d893a67d1d3a74adb3c518871d6ded127ec188d54c951b"
+      "size": 3853,
+      "sha256": "f6c83d2f3cae29399fb05f43fdc9e20fcf3084526e33c4e9fd18acaa85c352a4"
     },
     {
       "path": "docs/FIRMWARE_UPDATE_ROLLBACK.zh-CN.md",
@@ -229,7 +239,7 @@
     {
       "path": "docs/README.md",
       "size": 3384,
-      "sha256": "7dcf3abb0631ea3b7bd4c4eaab8281592768a03d8afd3bdf3d199e4e0468827a"
+      "sha256": "304cc09c64b5f7cb9343d405c1c77eb16f1b7989f7986e7bc4bbf1ea114b28e3"
     },
     {
       "path": "docs/RELEASE_NOTES_DRAFT.en.md",
@@ -269,7 +279,7 @@
     {
       "path": "docs/UPGRADE.zh-CN.md",
       "size": 10053,
-      "sha256": "7616d5e7fcd73e01ee79dcd699b150257d63f4c06b09a7ad58fdff8f6a48541a"
+      "sha256": "7056e8dd5d89085392b93ba4c27fe9ba34e34aa3d687c99a8443c4262a48ca67"
     },
     {
       "path": "docs/archive/README.md",
@@ -662,6 +672,16 @@
       "sha256": "a9661afe1bc48003a4bc04ba308cb33567fc5baccdfed7edc05300bb11c6f02a"
     },
     {
+      "path": "docs/releases/v0.1.0-test.30.en.md",
+      "size": 2301,
+      "sha256": "4f7f9b6aafad8bb0521b84c38ed09ced372442af21d996b261e15afceb22b06f"
+    },
+    {
+      "path": "docs/releases/v0.1.0-test.30.zh-CN.md",
+      "size": 2336,
+      "sha256": "3969c3bbeea44c019e2f855f06e545b16dcddb612e8beb02c78b0f1c729693d8"
+    },
+    {
       "path": "docs/releases/v0.1.0-test.4.en.md",
       "size": 3478,
       "sha256": "149d5488e986ab692f01fa04ecfb32f485188fb890d6e74803ba9dbbdea35de3"
@@ -903,13 +923,13 @@
     },
     {
       "path": "shared/backend/core/codex_announcement_analysis.py",
-      "size": 19306,
-      "sha256": "b44f6b3e6b86f0d45bb8b4c7ad4bf99053f9b94ac20a5f7665d9b2ba91283f77"
+      "size": 19440,
+      "sha256": "1834483487d41c603fc5e9685725f08edb759cd5a5e860f31fbb35195fcd64b3"
     },
     {
       "path": "shared/backend/core/codex_announcement_jobs.py",
-      "size": 16661,
-      "sha256": "843201892bffef2525a0b7a04a6224e045d3dc2ac3471b7d9621ad1ef4a785b8"
+      "size": 16865,
+      "sha256": "4ae330e9ceee83ecc1c187829671a237f9e54b8f87d550a5af289bbe1f9d6620"
     },
     {
       "path": "shared/backend/core/codex_announcement_network.py",
@@ -918,8 +938,8 @@
     },
     {
       "path": "shared/backend/core/codex_announcement_parser.py",
-      "size": 22057,
-      "sha256": "d973dbdd99922d7e41ac133f5469bbe08e2d4be3053e2cf4706a12e10063efbb"
+      "size": 22469,
+      "sha256": "60b309b1035cd4d7c90f9e67cdcdc6770333d37890cb55d925aa6051d32a6c53"
     },
     {
       "path": "shared/backend/core/codex_announcement_schedule.py",
@@ -933,18 +953,18 @@
     },
     {
       "path": "shared/backend/core/codex_announcement_time.py",
-      "size": 7955,
-      "sha256": "a27ea5250a6e78657f0f433785bfd200b46bf0618f0a21804b570ce02bbfb962"
+      "size": 8014,
+      "sha256": "cb87fa01220eb5e413f707fce370dee7cde38f5848592b72771aa19756a8a232"
     },
     {
       "path": "shared/backend/core/codex_announcement_view.py",
-      "size": 5920,
-      "sha256": "3b0855a98295b843a26744dd86b04aac97bd12d4d04204fc5286bb8df9198a5b"
+      "size": 6417,
+      "sha256": "dc5e0a591dc1f94ee376b08a64589fb618c74cf674f98b9a925237a7c1bc820d"
     },
     {
       "path": "shared/backend/core/codex_announcements.py",
-      "size": 56991,
-      "sha256": "9703079312cc08d2a5947d76774ceb337468f13dd983f35975340961ba51e3ae"
+      "size": 58916,
+      "sha256": "86cd8ac4ce015bfeed46f65fa76cb2e89ea292b1f605b0bc1f029eeec3ac32a0"
     },
     {
       "path": "shared/backend/core/codex_banked_rules.py",
@@ -958,13 +978,18 @@
     },
     {
       "path": "shared/backend/core/codex_event_followup.py",
-      "size": 4506,
-      "sha256": "6e9fbc19ec8dc9aadb658cae7215c203e8f143a8cf8c6ccaed77a5caeba1fdee"
+      "size": 5272,
+      "sha256": "c7d0a945b38f55cac1d76db9dcc45c6e88b4a6c8a6c9952a1cde2dfc63c6a854"
+    },
+    {
+      "path": "shared/backend/core/codex_event_lifecycle.py",
+      "size": 7230,
+      "sha256": "bde962cfa2c7d01c8f4acf8ef933a445daf9cd83dfb89cc198be013e03037233"
     },
     {
       "path": "shared/backend/core/codex_event_receipts.py",
-      "size": 3373,
-      "sha256": "365b7f62a82eb25d06bd422332720bcc89fe0649c30291b2346980283b4c0ae0"
+      "size": 3804,
+      "sha256": "c053a31a3309f427487f9e68a1ae9354d794d4a2deb92e48de2aebabb9923e68"
     },
     {
       "path": "shared/backend/core/codex_expiry.py",
@@ -978,8 +1003,8 @@
     },
     {
       "path": "shared/backend/core/codex_public_events.py",
-      "size": 14544,
-      "sha256": "1e603923ed5ed229c7f17f80bd6204c1b724a837763ad91154a3c4cb796c10f1"
+      "size": 15148,
+      "sha256": "43b0e34156e78c3bc6d4911f60d15916427d9194e47f5875874d1fdae69e2631"
     },
     {
       "path": "shared/backend/core/codex_public_source_io.py",
@@ -1098,8 +1123,8 @@
     },
     {
       "path": "shared/backend/core/firmware_tasks.py",
-      "size": 58266,
-      "sha256": "857bdbaa7361dbfdd7b20adb9a2fc1a887fb873f25554788c75891b5d23b240d"
+      "size": 58295,
+      "sha256": "fa83ddcc555a5c1a860cd979091f3387a999b77a6c3dc6a761736e1711026126"
     },
     {
       "path": "shared/backend/core/firmware_usb.py",
@@ -1643,8 +1668,8 @@
     },
     {
       "path": "shared/backend/core/runtime_overview.py",
-      "size": 10538,
-      "sha256": "b98ddd72839b3d4e9a6e80242e9bce30e109e484b39b05c3933db99b93e7d249"
+      "size": 11662,
+      "sha256": "753173ae8eccad679218e258579f5d6fbea219b15ec3e5570cc08551a77b4360"
     },
     {
       "path": "shared/backend/core/scheduler.py",
@@ -1798,8 +1823,8 @@
     },
     {
       "path": "shared/backend/static/manager/runtime-overview.js",
-      "size": 8159,
-      "sha256": "80a2105fe14d50ef2a712b3ffcb3ba9995f5e971544c65cb8ce17d0d92ccfc42"
+      "size": 10619,
+      "sha256": "68b0e8fab12cb7edb22bc61edd291d99d68e911b37efff2e4f79987661e48af1"
     },
     {
       "path": "shared/backend/tests/announcement_settings_test.cjs",
@@ -2064,7 +2089,7 @@
     {
       "path": "shared/backend/tests/test_phase18_github_public_release.py",
       "size": 3246,
-      "sha256": "987dbd042e3d935e1cd31199008a338fc5c1c6b0f99c27795282608f0736292d"
+      "sha256": "306836e04d6ce9c2dc29e0187886969fe0dc691dccf10dafb9e46a61e3dbdafb"
     },
     {
       "path": "shared/backend/tests/test_phase1_reliable.py",
@@ -2102,9 +2127,19 @@
       "sha256": "9a92c803992be316e47856f46bff979789a966d5f00f9ee07afb6e5ed78eb8ed"
     },
     {
+      "path": "shared/backend/tests/test_reset_lifecycle_v4.py",
+      "size": 10374,
+      "sha256": "29af79fd1687decf2a1d06879fee4287eecdfcc6a5d5dbdd8d355f0427271769"
+    },
+    {
       "path": "shared/backend/tests/test_runtime_overview.py",
-      "size": 8463,
-      "sha256": "8be0d2f707ed1b7309e2278953f41d04bcf367a4e94faf922579bce3819c6dcd"
+      "size": 9632,
+      "sha256": "8682f029670ea9abea45ed7d609add519b59dec5a29606482d5d4c945a7c5fd2"
+    },
+    {
+      "path": "shared/backend/tests/test_wifi_wake_diagnostics.py",
+      "size": 5237,
+      "sha256": "1fde6bf6543f2aded50125c1b38eace4a7f69e42484bc4be4134909b9befd2ab"
     },
     {
       "path": "shared/config/README.md",
@@ -2128,8 +2163,8 @@
     },
     {
       "path": "shared/firmware/data/portal_html.h",
-      "size": 34452,
-      "sha256": "483b1e606f4c8cadbf2909d392eedc52136b84616f0913b4f1691e07faedd806"
+      "size": 34637,
+      "sha256": "30c7371ff07d8399bfba6688f6185a197e1df864b577b6cfadaa66166dabca54"
     },
     {
       "path": "shared/firmware/fonts_full_charset.txt",
@@ -2233,8 +2268,8 @@
     },
     {
       "path": "shared/firmware/src/codex_announcements.h",
-      "size": 10655,
-      "sha256": "ff1e62e26966202687e81eeeeb23613ac542b9453165b4b9a9abbffd2207056e"
+      "size": 11261,
+      "sha256": "e65a45da38328d5efe5848926fb61376c193624dea5133b93576ec6e1e96d068"
     },
     {
       "path": "shared/firmware/src/config.h",
@@ -2293,13 +2328,28 @@
     },
     {
       "path": "shared/firmware/src/network.cpp",
-      "size": 94959,
-      "sha256": "11698769d46de56ae80266fbc5fae8b953cd912b06ef58c5d03fa3c884c88abb"
+      "size": 99099,
+      "sha256": "4c692176fa864a09b8ae6101b290a3b3e31053f28f3ad6aa8572c38aa2620a35"
     },
     {
       "path": "shared/firmware/src/network.h",
       "size": 5759,
       "sha256": "7797877c9e6ca756e3f81a546063e5416aca15cbdd84fe94d7de36ea395dc45c"
+    },
+    {
+      "path": "shared/firmware/src/network_diag.cpp",
+      "size": 6083,
+      "sha256": "d13327cf7437fcc3bd537b044a08a7eae58a80d3d406f07f17907b599ad1ab41"
+    },
+    {
+      "path": "shared/firmware/src/network_diag.h",
+      "size": 1116,
+      "sha256": "d80977df829aac10a38ab4dcdec6b147450adcf7f4d69305a630fd66174c59f8"
+    },
+    {
+      "path": "shared/firmware/src/network_diag_scope.h",
+      "size": 1151,
+      "sha256": "5a5998647ca6f5d9098482fdbcdd1776536f390aa838a3f378eacb786884d51f"
     },
     {
       "path": "shared/firmware/src/news_issue_status.h",
@@ -2358,8 +2408,8 @@
     },
     {
       "path": "shared/firmware/src/portal.cpp",
-      "size": 18659,
-      "sha256": "75c4d321dd1364884209947915ca2e5f12e7ede7066672b2a73846f5d2a50fcb"
+      "size": 19664,
+      "sha256": "7a23cf83a8e2697674c4632f3857737e908ff8eccca4f1eb1e2b4b684f8517b5"
     },
     {
       "path": "shared/firmware/src/portal.h",
@@ -2434,12 +2484,12 @@
     {
       "path": "shared/tools/app/macos/Info.plist",
       "size": 1082,
-      "sha256": "24237ac5e50865ae8fe5deed8f05bed8b2ed3f543ce82c60ea01c431bd27155f"
+      "sha256": "8c18c1614de6cd5437464cd68c55c694daa5e2865f5c45716a98f18ede4e4204"
     },
     {
       "path": "shared/tools/app/macos/InkSightApp.swift",
       "size": 74086,
-      "sha256": "884dfe2d529471906cf3107bb8e7d5b2ff204952762cdc0154ea999603b28643"
+      "sha256": "e635c345fa771f48684d9074549e2392747c05468060ebb8f109778cd3468d9b"
     },
     {
       "path": "shared/tools/app/macos/LoginItems.swift",
@@ -2453,8 +2503,8 @@
     },
     {
       "path": "shared/tools/app/macos/MenuQuota.swift",
-      "size": 20469,
-      "sha256": "289e5663eb7d3d5f75c8e876dc6fa7a9798878bcae663ad64670aa85fc0d16ff"
+      "size": 21072,
+      "sha256": "e40a9b50de102a2def905a317c27856383aa46a3e1bad3676bf2353b601a5e08"
     },
     {
       "path": "shared/tools/app/macos/app_components.py",
@@ -2503,8 +2553,8 @@
     },
     {
       "path": "shared/tools/firmware_receipt.py",
-      "size": 2448,
-      "sha256": "0f5828046ae394d84e0c2f20445bbf5e832d931cc569bb0f6fcfe9580079c21a"
+      "size": 2512,
+      "sha256": "d4f4f2824b1ba86c069982db21cf0b9a449167dd2bbe8bb89b13b450a4f7250b"
     },
     {
       "path": "shared/tools/font_gen_ttf.py",
@@ -2548,8 +2598,8 @@
     },
     {
       "path": "shared/tools/release/build_candidate.py",
-      "size": 24410,
-      "sha256": "544285a0b2290573a612d936574681c68f4861c6df9b42d2d0ff215a964ada43"
+      "size": 24677,
+      "sha256": "2c1d93f5c4289f43e5ac6cebb8d76e56a9259f0cdaa36c190349e4584922b658"
     },
     {
       "path": "shared/tools/release/generate_release_metadata.py",

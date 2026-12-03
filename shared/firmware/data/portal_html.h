@@ -156,11 +156,11 @@ body{font-family:var(--f);background:linear-gradient(135deg,#f5f5f0,#e8e8e0);col
 <!-- Step 2: Success -->
 <div id="s2" class="hidden" style="text-align:center;padding:16px 0">
 <div class="si"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg></div>
-<h3 id="s2Title" style="font-family:var(--fs);font-size:1.05rem;margin-bottom:4px">配网完成</h3>
+<h3 id="s2Title" style="font-family:var(--fs);font-size:1.05rem;margin-bottom:4px">已关联并取得 IP</h3>
 <p style="font-size:.82rem;color:var(--gy)">已连接到 <strong id="cSSID"></strong></p>
 
 <div class="link-box">
-<strong id="s2Next">下一步：</strong><span id="s2Auto">设备将自动重启并联网，请使用配对码继续完成认领与配置。</span><br>
+<strong id="s2Next">下一步：</strong><span id="s2Auto">Wi-Fi 已保存，设备将重启并尝试取数；取得 IP 不代表数据已更新。请使用配对码继续配置。</span><br>
 <div id="s2Warn" style="margin-top:8px;padding:8px 10px;background:#fef3c7;border-radius:6px;font-size:.75rem;color:#92400e;font-weight:500">⚠ 跳转前请先断开 InkSight 热点，重新连接您的家庭 / 办公 WiFi</div>
 </div>
 
@@ -219,7 +219,7 @@ msgSavedConnFail:"连接失败，密码可能已变更，请重新输入密码�
 msgSavedNotFound:"未找到该已保存网络",
 s2Title:"配网完成",
 s2Next:"下一步：",
-s2Auto:"设备将自动重启并联网，请使用配对码继续完成认领与配置。",
+s2Auto:"Wi-Fi 已保存，设备将重启并尝试取数；取得 IP 不代表数据已更新。请使用配对码继续配置。",
 s2Warn:"⚠ 跳转前请先断开 InkSight 热点，重新连接您的家庭 / 办公 WiFi",
 s2CodeLbl:"配对码",
 btnRest:"立即重启",
@@ -237,10 +237,10 @@ errPwLen:"密码至少 8 位",
 errUrl:"服务器地址需以 http:// 或 https:// 开头",
 errPort:"前端端口需为 2 到 5 位数字",
 msgConn:"正在连接 ",
-msgConnOk:"WiFi 已连接",
+msgConnOk:"已关联并取得 IP，数据取回尚待验证",
 msgConnFail:"连接失败",
 msgReqFail:"请求失败，请重试",
-msgSetupOk:"配网完成！",
+msgSetupOk:"已保存，等待设备重启取数",
 msgRest1:"设备重启中，即将跳转至配置页...",
 msgRest2:"设备重启中，请稍后在配置页输入配对码...",
 htmlRedir:"<h2>正在跳转至配置页</h2><p style=\"color:#888\">请确保已切换回家庭 WiFi</p>",
@@ -298,7 +298,7 @@ errPwLen:"Password must be at least 8 chars",
 errUrl:"Server URL must start with http:// or https://",
 errPort:"Frontend port must be 2-5 digits",
 msgConn:"Connecting to ",
-msgConnOk:"WiFi Connected",
+msgConnOk:"Associated and IP acquired; data fetch not yet verified",
 msgConnFail:"Connection Failed",
 msgReqFail:"Request failed, try again",
 msgSetupOk:"Setup Complete!",

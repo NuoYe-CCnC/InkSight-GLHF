@@ -323,7 +323,7 @@ def preflight() -> dict:
     cloud=private.get('cloud') or {}
     cloud_ready=all(cloud.get(k) for k in ['base_url','user','password'])
     checks['wifi']={'ready':bool(networks),'state':'ready' if networks else 'missing',
-                    'detail':f'已配置 {len(networks)} 组，首次安装按列表顺序连接' if networks else '请先填写至少一组 Wi-Fi 并应用'}
+                    'detail':f'已保存 {len(networks)} 组，按列表顺序尝试；尚未验证设备关联、IP或取数' if networks else '请先填写至少一组 Wi-Fi 并应用'}
     checks['cloud']={'ready':cloud_ready,
                     'state':'configured' if cloud_ready else 'missing',
                     'detail':'凭据已填写；联网测试须主动执行，不代表设备已连通' if cloud_ready else
