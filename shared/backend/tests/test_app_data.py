@@ -127,3 +127,13 @@ def test_import_preserves_user_calendars_messages_policy_and_private_fonts(tmp_p
     for relative, content in fixtures.items():
         assert (runtime / relative).read_bytes() == content
         assert (runtime / relative).stat().st_mode & 0o077 == 0
+
+
+def test_upgrade_receipt_is_atomic_private_metadata_without_paths_or_credentials(tmp_path):
+    template=template_at(tmp_path);data=tmp_path/'data'
+    app_data.ensure_install(template,data,'v0.1.0-test.31')
+    result=app_data.ensure_install(template,data,'v0.1.0-test.32')
+    receipt=json.loads((Path(result['runtime']).parent/'migration.json').read_text())
+    assert receipt['from_version']=='v0.1.0-test.31' and receipt['to_version']=='v0.1.0-test.32'
+    assert receipt['state']=='completed' and receipt['configuration_structure_validated'] and receipt['preserved_user_data_groups']>0
+    assert not any(word in json.dumps(receipt) for word in [str(tmp_path),'ADMIN_TOKEN','password'])

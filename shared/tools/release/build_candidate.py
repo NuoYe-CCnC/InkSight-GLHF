@@ -22,6 +22,10 @@ ROOT_FILES = (
     "requirements-esptool-py311-macos-arm64.lock",
 )
 EXACT_FILES = (
+    "docs/releases/v0.1.0-test.32.zh-CN.md", "docs/releases/v0.1.0-test.32.en.md",
+    "docs/DIAGNOSTICS.zh-CN.md", "docs/DIAGNOSTICS.en.md",
+    "shared/backend/tests/test_network_evidence32.py", "shared/backend/tests/test_diagnostic_summary32.py",
+    "shared/backend/tests/test_publisher_health32.py", "shared/backend/tests/test_upgrade_session32.py",
     "docs/releases/v0.1.0-test.31.zh-CN.md", "docs/releases/v0.1.0-test.31.en.md",
     "docs/FIRST_USE_FLOW.zh-CN.md", "docs/FIRST_USE_FLOW.en.md",
     "shared/backend/tests/test_closure_workflow31.py", "shared/backend/tests/test_first_use31.py",

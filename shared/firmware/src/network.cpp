@@ -4,6 +4,7 @@
 #include "certs.h"
 #include "audio.h"
 #include "network_diag.h"
+#include "network_evidence.h"
 #include <esp_wifi.h>
 #include <esp_timer.h>
 
@@ -62,10 +63,11 @@ NetworkFailureStage networkLastFailureStage() { return g_networkFailureStage; }
 
 static void markNetworkFailure(NetworkFailureStage stage, const char *detail = nullptr) {
     g_networkFailureStage = stage;
+    networkEvidenceFailure((uint8_t)stage);
     ensureNetworkHistory();networkPreviousFailure=(uint8_t)stage;networkLastFailureAt=networkKnownTime();
     networkDiagIo("failure-stage",(int)stage);
     Serial.printf("[NET][FAIL] stage=%s", networkFailureStageName(stage));
-    if (detail && *detail) Serial.printf(" detail=%s", detail);
+    (void)detail; // Never emit hostnames, URLs or free-form transport errors.
     Serial.println();
 }
 
@@ -121,6 +123,7 @@ static bool associatedWithTarget(const String &ssid) {
 
 static bool tryAssociate(const String &ssid, const String &pass, unsigned long timeoutMs,
                          bool scanKnown, bool visible, int slot) {
+    networkEvidenceAttempt(slot,ssid.c_str(),timeoutMs,scanKnown,visible);
     networkDiagAttempt(slot,ssid.c_str(),timeoutMs,visible);
 #if INKSIGHT_WIFI_DIAGNOSTICS
     Serial.printf("[NET][ASSOC] slot=%d visible=%s timeout=%lums ",slot,
@@ -134,6 +137,7 @@ static bool tryAssociate(const String &ssid, const String &pass, unsigned long t
     networkDiagStep(NetworkDiagStep::Disconnecting);
     bool disconnected=WiFi.disconnect();
     networkDiagStep(NetworkDiagStep::Disconnecting,(int)disconnected);
+    networkEvidenceBegin();
     networkDiagStep(NetworkDiagStep::BeforeBegin);
     wl_status_t beginStatus=WiFi.begin(ssid.c_str(), pass.c_str());
     unsigned long t0 = millis();
@@ -142,6 +146,7 @@ static bool tryAssociate(const String &ssid, const String &pass, unsigned long t
     networkDiagStep(NetworkDiagStep::Waiting);
     while (WiFi.status() != WL_CONNECTED) {
         if (checkAbort()) {
+            networkEvidenceResult(false,(int)WiFi.status(),associatedWithTarget(ssid),(uint32_t)WiFi.localIP()!=0);
             networkDiagResult(false,(int)WiFi.status(),associatedWithTarget(ssid),(uint32_t)WiFi.localIP()!=0);
             return false;
         }
@@ -149,6 +154,7 @@ static bool tryAssociate(const String &ssid, const String &pass, unsigned long t
             wl_status_t status = WiFi.status();
             bool associated=associatedWithTarget(ssid);
             bool hasIp=(uint32_t)WiFi.localIP()!=0;
+            networkEvidenceResult(false,(int)status,associated,hasIp);
             networkDiagResult(false,(int)status,associated,hasIp);
             Serial.printf("TIMEOUT status=%d\n", (int)status);
             if (associated && !hasIp) {
@@ -167,12 +173,14 @@ static bool tryAssociate(const String &ssid, const String &pass, unsigned long t
     }
     IPAddress ip = WiFi.localIP();
     if ((uint32_t)ip == 0) {
-        networkDiagResult(false,(int)WiFi.status(),associatedWithTarget(ssid),false);
+        networkEvidenceResult(false,(int)WiFi.status(),associatedWithTarget(ssid),false);
+            networkDiagResult(false,(int)WiFi.status(),associatedWithTarget(ssid),false);
         markNetworkFailure(NetworkFailureStage::IP, "dhcp-no-address");
         WiFi.disconnect();
         return false;
     }
-    networkDiagResult(true,(int)WiFi.status(),associatedWithTarget(ssid),true);
+    networkEvidenceResult(true,(int)WiFi.status(),associatedWithTarget(ssid),true);
+            networkDiagResult(true,(int)WiFi.status(),associatedWithTarget(ssid),true);
     Serial.printf("OK ip-acquired=yes rssi=%d channel=%d\n", WiFi.RSSI(), WiFi.channel());
     return true;
 }
@@ -181,6 +189,7 @@ bool connectWiFi() {
     g_userAborted = false;
     g_networkFailureStage = NetworkFailureStage::None;
     g_networkRoundStartedAt = millis();
+    networkEvidenceRound();
     networkDiagRound("bounded");
 
     // Scan once for observability. Hidden SSIDs are still attempted.
@@ -191,6 +200,7 @@ bool connectWiFi() {
     networkDiagSnapshot("after-mode-before-scan:async0-hidden1-activeRequested-max300-channel0");
     const int64_t scanStartedUs=esp_timer_get_time();
     int scanCount = WiFi.scanNetworks(false, true);
+    networkEvidenceScan(scanCount,(uint32_t)((esp_timer_get_time()-scanStartedUs)/1000));
 #if INKSIGHT_WIFI_DIAGNOSTICS
     Serial.printf("[ND][SCAN_RESULT] us=%llu duration_us=%llu result=%d\n",
         (unsigned long long)esp_timer_get_time(),
@@ -445,7 +455,8 @@ static bool resolveUrlHost(const String &url, IPAddress &resolved) {
     }
     if (resolved.fromString(host)) {
         networkDiagIo("dns-literal-ok");
-        Serial.printf("[NET][DNS] host=%s literal=%s\n", host.c_str(), resolved.toString().c_str());
+        networkEvidenceIo(5,1);
+        Serial.println("[NET][DNS] literal-address-ready");
         return true;
     }
     if (WiFi.hostByName(host.c_str(), resolved) != 1 || (uint32_t)resolved == 0) {
@@ -453,7 +464,8 @@ static bool resolveUrlHost(const String &url, IPAddress &resolved) {
         return false;
     }
     networkDiagIo("dns-ok");
-    Serial.printf("[NET][DNS] host=%s ip=%s\n", host.c_str(), resolved.toString().c_str());
+    networkEvidenceIo(5,1);
+    Serial.println("[NET][DNS] resolved");
     return true;
 }
 
@@ -1048,7 +1060,7 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
             + "&w=" + String(W) + "&h=" + String(H)
             + "&bpp=1&colors=2&fmt=structured&delta=1";
     }
-    Serial.printf("GET %s\n", url.c_str());
+    Serial.println("[NET][REQUEST] structured-document");
 
     bool useSSL = url.startsWith("https://");
     IPAddress resolved;
@@ -1071,8 +1083,7 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
         }
         if (!begun) {
             http.end();
-            markNetworkFailure(useSSL ? NetworkFailureStage::TLS : NetworkFailureStage::HTTP,
-                               "begin-failed");
+            markNetworkFailure(NetworkFailureStage::HTTP, "request-initialization");
             return false;
         }
         http.setReuse(false);
@@ -1091,13 +1102,16 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
         }
 
         networkDiagIo("http-get-start-includes-tls");
+        const uint32_t ioStart=millis();
         int code = http.GET();
+        networkEvidenceIo(7,code,millis()-ioStart);
         networkDiagIo("http-get-result",code);
         if (code != 200) {
             if (code < 0 && useSSL) {
                 char tlsError[96] = {0};
                 int tlsCode = secClient.lastError(tlsError, sizeof(tlsError));
                 if (tlsCode != 0) {
+                    networkEvidenceIo(6,tlsCode);
                     markNetworkFailure(NetworkFailureStage::TLS, tlsError);
                 } else {
                     markNetworkFailure(NetworkFailureStage::HTTP, http.errorToString(code).c_str());
@@ -1161,6 +1175,8 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
         }
         lastHeartbeatAt = millis();
         g_networkFailureStage = NetworkFailureStage::None;
+        networkEvidenceIo(8,1);
+        networkEvidenceData();
         Serial.printf("[NET][DATA] valid-json elapsed=%lums\n", millis() - g_networkRoundStartedAt);
         // USB receipt is emitted only after a successful HTTP body/schema
         // parse in this firmware, not after loading an old local cache.
@@ -1198,6 +1214,7 @@ bool fetchStructured(JsonDocument &doc, String *modeIdOut, bool *pendingRefreshO
         receipt["network_ip_acquired"] = (uint32_t)WiFi.localIP()!=0;
         // A sleeping or disconnected device cannot promise its next retry.
         receipt["network_next_retry_at"] = nullptr;
+        networkEvidenceWrite(receipt["network_diagnostics"].to<JsonObject>());
         receipt["network_json"] = true;
         receipt["payload_id"] = doc["screen"]["payload_id"] | "";
         receipt["physical_confirmed"] = false;

@@ -12,6 +12,7 @@
   <script src="/static/manager/runtime-overview.js" defer></script>
   <script src="/static/manager/firmware-setup.js" defer></script>
   <script src="/static/manager/first-use.js" defer></script>
+  <script src="/static/manager/diagnostics.js" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -41,9 +42,11 @@
           <div class="heading"><div><h2 id="runtimeTitle">运行总览</h2><p class="fine">只读取本机已有记录，刷新此处不会抓取远程或调用模型。时间使用本机时区。</p></div><button class="secondary" id="refreshRuntime" type="button">刷新运行状态</button></div>
           <p id="runtimeFeedback" class="fine" role="status" aria-live="polite">正在读取运行状态</p>
           <dl id="runtimeFacts" class="details runtime-facts"></dl>
+          <div id="networkEvidence"></div>
           <div id="runtimeFeeds" class="runtime-feeds"></div>
           <p class="fine">设备联系指已验证固件的 USB 联网回执，可能早于屏幕最近刷新；云端回读不代表设备已接收。尚无持续实屏回执。新闻重新生成可能产生模型费用，请在内容管理中操作。</p>
         </article>
+        <details class="panel diagnostic-panel"><summary id="diagnosticTitle">分享诊断摘要</summary><p>先预览，再自行导出。仅含版本、组件状态及脱敏错误类别；不含账号、网络名称、地址、凭据或新闻原文，不会自动上传。</p><div class="actions"><button class="secondary" type="button" id="previewDiagnostic">预览诊断摘要</button><button class="secondary" type="button" id="exportDiagnostic" disabled>导出已预览的 JSON</button></div><p id="diagnosticFeedback" class="fine" aria-live="polite">尚未读取；这不会调用模型或刷新远程来源。</p><pre id="diagnosticPreview" class="diagnostic-preview" hidden tabindex="0" aria-label="脱敏诊断摘要预览"></pre></details>
         <div class="two-col">
           <article class="panel preview-panel">
             <div class="heading"><div><p class="eyebrow">屏幕</p><h2>真实渲染预览</h2></div><span class="pill">800 x 480</span></div>
@@ -133,7 +136,7 @@
   </div>
 
   <div class="overlay" id="loginOverlay">
-    <section class="dialog" role="alert" aria-labelledby="entryTitle"><h2 id="entryTitle">从菜单栏打开配置</h2><p>点击右上角 InkSight 图标，再选择“打开配置”。无需填写账号或密码。</p><p id="loginError" class="error">正在检查本机会话…</p><p class="fine">关闭网页不会停止后台服务。会话过期后，从菜单重新打开即可。</p></section>
+    <section class="dialog" role="alert" aria-labelledby="entryTitle"><h2 id="entryTitle">从菜单栏打开配置</h2><p>点击右上角 InkSight 图标，再选择“打开配置”。无需填写账号或密码。</p><p id="loginError" class="error">正在检查本机会话…</p><p>App 更新、后台重启或会话到期后，旧页面不能自行续期。请从右上角 Is →“打开配置”进入当前版本；不要在此输入账号或密码。</p><button class="secondary" type="button" id="reloadConsole">已从 Is 打开，重新载入此页</button><p class="fine">重新载入仍需有效本机会话，不会绕过认证。辅助功能只用于 Apple 续期只读查询，配置页无需这项权限。关闭网页不会停止后台。</p></section>
   </div>
 
   <div class="overlay" id="issueOverlay" hidden><section class="dialog"><button class="close" data-close="issueOverlay">关闭</button><p class="eyebrow">MANUAL ISSUE</p><h2>手动生成新一期</h2><p>参数会按当前配置冻结。网络结果不确定时会保守计入调用次数。</p><div class="operation" id="issuePreflight"></div><ul class="checks"><li>不会改变下一次定时计划</li><li>每次调用前先持久化预留</li><li>终检失败保留上一份有效内容</li><li>没有新闻 API 时显示本地每日寄语</li></ul><label class="confirm"><input id="confirmIssue" type="checkbox"><span>我了解该操作可能产生 API 费用</span></label><div class="dialog-actions"><button class="secondary" data-close="issueOverlay">返回</button><button class="primary" id="runIssue" disabled>确认生成</button></div></section></div>

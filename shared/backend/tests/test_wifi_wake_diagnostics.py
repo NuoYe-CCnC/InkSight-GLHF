@@ -40,6 +40,9 @@ int esp_wifi_sta_get_ap_info(wifi_ap_record_t*p){
 }
 enum class NetworkFailureStage {None,Scan,Association,Authentication,IP};
 void markNetworkFailure(NetworkFailureStage s,const char*){lastStage=(int)s;}
+void networkEvidenceAttempt(int,const char*,uint32_t,bool,bool){}
+void networkEvidenceBegin(){}
+void networkEvidenceResult(bool,int,bool,bool){}
 void networkDiagRound(const char*){} void networkDiagSnapshot(const char*){}
 void networkDiagAttempt(int,const char*,uint32_t,bool){}
 void networkDiagStep(NetworkDiagStep,int){} void networkDiagTarget(int,bool,int,int,int){}

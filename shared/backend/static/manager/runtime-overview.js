@@ -12,6 +12,8 @@
     const native=data.native||{},device=data.device||{},boards=device.devices||[];
     fact(facts,'本机 App',native.state==='current'?`${native.version} · 构建 ${native.build}`:'未知（等待 App 最近报告）');
     fact(facts,'后台服务',data.service?.paused?'已暂停':data.service?'运行中':'未知');
+    const migration=data.migration||{};fact(facts,'本机升级迁移',migration.state==='completed'?`${migration.from_version||'首次安装'} → ${migration.to_version} · 迁移已完成${migration.preserved_user_data_groups?'，已保留原用户数据':''}`:'尚无此版本迁移记录');
+    if(migration.state==='completed')fact(facts,'迁移检查',`${migration.configuration_structure_validated?'配置结构校验通过':'配置校验待核对'} · ${when(migration.completed_at)}；设备联网与实屏另验`);
     fact(facts,'设备已确认固件',boards.length?boards.map(r=>`${r.build_id||'构建未知'} · ${r.capability?`预告 v${r.capability}`:'能力未知'}`).join('；'):'未知（尚无可信设备回执）');
     fact(facts,'最近已知设备联系（USB回执）',when(Math.max(0,...boards.map(r=>Number(r.contact_at)||0))));
     const latest=boards.reduce((a,b)=>(Number(b.contact_at)||0)>(Number(a?.contact_at)||0)?b:a,null);
@@ -19,6 +21,18 @@
     fact(facts,'设备最近失败',latest?.failure_stage?`${({'wifi-scan':'未发现可连接网络','wifi-association':'关联未完成','wifi-authentication':'认证或关联失败','ip-dhcp':'未取得IP地址',dns:'域名解析失败',tls:'安全连接失败',http:'取数请求失败',json:'返回数据无法解析'})[latest.failure_stage]||'阶段待核对'} · ${when(latest.failure_at)}${latest.fetch_at&&latest.failure_at&&latest.fetch_at>latest.failure_at?'；此后已成功取数':''}`:'未知（最近回执未提供）');
     fact(facts,'设备下次重试','未知（离线或深睡时无法实时确认）');
     fact(facts,'最近云端回读',when(device.readback_at));
+    const connection=data.connection||{},permissions=data.permissions||{};
+    const publisherLabels={paused:'发布服务已暂停',unknown:'尚无发布端运行记录',stale_record:'发布端记录陈旧，可能已暂停或休眠',local_payload_failure:'本机内容准备失败',cloud_failure:'上次云端操作失败，尚未确认恢复',running:'发布循环最近有运行记录'};
+    const deviceLabels={reported_failure:'最近可信回执已报告网络失败',stale_receipt:'仅回执陈旧，设备当前状态未知',last_fetch_succeeded:'最近回执取数成功，非实时在线',unknown:'设备状态未知'};
+    fact(facts,'发布端状态',publisherLabels[connection.publisher_state]||'未知');
+    fact(facts,'最近发布端检查',when(connection.publisher_checked_at));
+    fact(facts,'设备状态依据',deviceLabels[connection.device_state]||'未知');
+    if(connection.publisher_state==='cloud_failure'||connection.publisher_state==='local_payload_failure'){
+      fact(facts,'上次发布失败',`${({cloud_directory:'云端目录访问',upload:'上传',readback:'云端回读',local_payload:'本机内容准备'})[connection.cloud_failure_stage]||'阶段待核对'} · ${reasons[connection.cloud_error_class]||({dns:'域名解析失败',tls:'安全连接失败',transport:'连接失败',readback_mismatch:'回读内容不一致',payload_unavailable:'尚无可用内容'})[connection.cloud_error_class]||'操作未完成'} · ${when(connection.last_cloud_failure_at)}`);
+    }
+    fact(facts,'Apple续期查询权限',`${({trusted:'最近报告已授权',not_granted:'未授权，仅影响Apple续期查询',unknown:'尚无近期授权报告'})[permissions.accessibility]||'未知'} · ${when(permissions.reported_at)}`);
+    renderNetwork(latest?.network_evidence,connection);
+
     document.getElementById('runtimeFeedback').textContent=`本机状态读取于 ${when(data.as_of)}`;
     for(const [key,title] of [['news','科技简报'],['gold','金价'],['announcements','重置预告']]) {
       const item=data.feeds?.[key]||{},card=node('section',undefined,'runtime-feed');card.setAttribute('aria-label',title);
@@ -56,6 +70,30 @@
       else {button.disabled=!item.can_query;button.title=key==='announcements'?'沿用已有调度与预算，开启分析时可能使用模型':'沿用金价请求间隔与退避';button.onclick=async()=>{button.disabled=true;try{const reply=await api(`/overview/check/${key}`,{method:'POST'});if(reply.accepted===false||reply.ok===false){document.getElementById('runtimeFeedback').textContent=reply.disabled?'此项已关闭':reply.error_class?'查询暂未成功，请查看状态原因':'请求已合并或需等待既有重试时段';}else{document.getElementById('runtimeFeedback').textContent=key==='announcements'?'查询已登记，后台将按现有预算处理；稍后刷新状态':'查询已完成';}}catch(error){document.getElementById('runtimeFeedback').textContent=`查询未完成：${error.message}`;}finally{try{const feedback=document.getElementById('runtimeFeedback').textContent;const latest=await api('/overview');render(latest.runtime);document.getElementById('runtimeFeedback').textContent=feedback;}catch(_error){button.disabled=false;}}};}
       actions.append(button);card.append(actions);feeds.append(card);
     }
+  }
+
+  function renderNetwork(evidence,connection){
+    const root=document.getElementById('networkEvidence');if(!root)return;root.replaceChildren();
+    const advice=node('p',connection.publisher_state==='paused'?'可从 Is 恢复发布；此状态不能说明设备Wi-Fi情况。':connection.publisher_state==='cloud_failure'?'请核对已应用的WebDAV配置和Mac网络；不要仅凭此项修改设备Wi-Fi。':connection.publisher_state==='local_payload_failure'?'请检查本机内容与后台状态；这不是设备联网失败的证据。':connection.publisher_state==='stale_record'?'请确认Mac唤醒且Is后台仍在运行；无法据此认定设备断网。':connection.device_state==='reported_failure'?'可查看下方设备记录，并核对2.4GHz网络；原因码不能单独判定密码错误。':'设备离线或睡眠时无法实时上报；回执陈旧不等于已知网络故障。','fine');root.append(advice);
+    root.append(node('p','辅助功能仅用于 Apple 续期只读查询，配置、用量采集和发布无需此权限。ad-hoc 更新签名变化时可能需要重新授权；请只为最终正式 App 操作。','fine'));
+    const box=node('details');box.append(node('summary','最近设备网络记录（脱敏）'));
+    box.append(node('p','内存环形记录，深睡保留、断电或非深睡复位可能丢失；只在可信USB读取后更新，不是持续在线遥测。主动离开及原因8过滤；同网络名的延迟回调仍无法确定原始代次。','fine'));
+    if(!evidence){box.append(node('p','最近回执未提供详细记录；不据此猜测失败原因。'));root.append(box);return;}
+    box.append(node('p',`已过滤主动离开/原因8：${Number(evidence.ignored_intentional_or_leave)||0}；窗口外断连：${Number(evidence.ignored_outside_window)||0}。当前故障：${evidence.current_stage==='none'?'最近取数已恢复':'按最近回执记录，当前在线状态未知'}。`));
+    const names={round:'连接轮开始',scan:'扫描完成',attempt:'尝试连接',disconnect_observed:'断连事件（仅窗口匹配）',associated:'已关联',ip_acquired:'已取得IP',attempt_result:'连接尝试结束',failure:'失败阶段',data_valid:'取回有效数据',retry_planned:'已记录重试计划',io_result:'取数阶段结果'};
+    const stageNames=['无','扫描','关联','认证或关联','IP/DHCP','DNS','TLS','HTTP','JSON'];
+    const list=node('ol',undefined,'network-history');
+    for(const row of (evidence.history||[]).slice(-18)){
+      const item=node('li'),slot=Number(row.slot);let detail=`结果码 ${row.detail}`;
+      if(row.kind==='attempt')detail=`预算 ${row.detail}ms；扫描${(row.flags&1)?((row.flags&2)?'发现目标':'未发现或隐藏'):'结果未知'}`;
+      if(row.kind==='disconnect_observed')detail=`原始原因码 ${row.detail}；归属不能确定，不直接认定为认证失败`;
+      if(row.kind==='failure')detail=`${stageNames[row.detail]||'未知阶段'}`;
+      if(row.kind==='retry_planned')detail=`当时计划 ${row.detail}秒后重试，累计 ${row.flags}次；不是当前重试承诺`;
+      if(row.kind==='io_result')detail=`${stageNames[row.flags]||'阶段未知'} · 结果 ${row.detail}`;
+      if(row.kind==='data_valid')detail='已解析新文档，当前故障清除，有限历史保留';
+      item.append(node('strong',names[row.kind]||'记录'),node('p',`${when(row.at)} · 启动轮 ${row.boot} / 尝试 ${row.attempt} · ${slot>=0?'网络槽位 '+(slot+1):'未绑定槽位'} · ${detail} · 耗时 ${Number(row.elapsed_ms)||0}ms`));list.append(item);
+    }
+    box.append(list);root.append(box);
   }
   let reading=false;
   async function refresh(){if(reading)return;reading=true;const b=document.getElementById('refreshRuntime');b.disabled=true;b.setAttribute('aria-busy','true');try{const value=await api('/overview');render(value.runtime);}catch(error){document.getElementById('runtimeFeedback').textContent=`读取失败：${error.message}`;}finally{reading=false;b.disabled=false;b.removeAttribute('aria-busy');}}

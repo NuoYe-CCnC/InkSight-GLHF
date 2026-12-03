@@ -1,3 +1,4 @@
+#include "network_evidence.h"
 // v4_mode.cpp — 第三阶段正式调度：法定工作日时段、自适应检查、自动切页、统一退避。
 #include "v4_mode.h"
 #include "config.h"
@@ -176,6 +177,8 @@ static int _recordNetworkFailure(const JsonDocument *doc = nullptr) {
     prefs.putInt("net_fail_n", failures);
     prefs.putLong("net_retry_at", _timeOk() ? _nowSec() + delaySec : 0);
     prefs.end();
+    networkEvidenceRetry(failures,delaySec);
+    networkEvidenceEmitFailureStatus();
     Serial.printf("[RECOVERY] failure=%d stage=%s retry=%ds\n", failures,
                   networkFailureStageName(networkLastFailureStage()), delaySec);
     return delaySec;
@@ -198,6 +201,7 @@ static void _sleepSec(int sec, const char *reason) {
 #if ENABLE_BLE_TRIGGER
     bleStopForSleep();
 #endif
+    networkEvidenceSleep();
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
     epdSleep();

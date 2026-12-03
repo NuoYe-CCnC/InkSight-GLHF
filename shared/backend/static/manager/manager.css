@@ -61,3 +61,9 @@ label>span,.status-strip p,.checks li{color:var(--ink)}label>span{font-size:13px
 .runtime-feed .fine,#runtimeFeedback{overflow-wrap:anywhere}
 
 .first-use{margin:18px 0}.first-use>summary{cursor:pointer;font-weight:700}.first-use .heading{margin-top:20px}.first-use-steps{padding-left:24px;display:grid;gap:20px}.first-use-steps li{padding-left:6px;min-width:0}.first-use-steps p{margin:6px 0 10px;overflow-wrap:anywhere;max-width:72ch}.first-use-steps strong{margin-right:12px}.first-use button:focus-visible,.first-use summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}@media(max-width:600px){.first-use .heading{align-items:flex-start;flex-direction:column;gap:12px}.first-use-steps{padding-left:18px}}
+
+.diagnostic-preview{max-height:24rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;padding:16px;background:var(--soft,#eef0f1);border:1px solid var(--line,#d9dee3);border-radius:12px}.diagnostic-preview:focus-visible{outline:2px solid var(--accent,#315e62);outline-offset:3px}
+
+.diagnostic-panel{margin-bottom:24px}.diagnostic-panel>summary{cursor:pointer;font-weight:600}.diagnostic-panel>p:first-of-type{margin-top:20px}.diagnostic-panel>summary:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+
+#networkEvidence{margin-top:20px}#networkEvidence details{margin:18px 0}#networkEvidence summary{cursor:pointer}.network-history{padding-inline-start:24px}.network-history li{padding:8px 0}.network-history p{margin:6px 0;overflow-wrap:anywhere}#networkEvidence summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}

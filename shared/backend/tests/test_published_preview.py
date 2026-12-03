@@ -131,8 +131,12 @@ def test_publisher_receipt_advances_only_verified_real_success(tmp_path,monkeypa
         assert 'api_key' not in row['document']['screen']
         assert preview._document(row)==row['document']
     else:
-        assert state==initial
-        if dry_run: assert not saved
+        assert state.get('_desktop_publications')==initial['_desktop_publications']
+        if dry_run:
+            assert state==initial and not saved
+        else:
+            assert state['_publisher_health']['result']=='failed'
+            assert not state['_publisher_health'].get('last_verified_at')
 
 
 @pytest.mark.parametrize('page',['ai','news_gold'])

@@ -107,6 +107,13 @@ async def bootstrap(user_id: int = Depends(require_local_root)):
     }
 
 
+@router.get('/diagnostics/summary')
+async def diagnostic_summary(_user_id:int=Depends(require_local_root)):
+    from core.diagnostic_summary import snapshot
+    value=await run_in_threadpool(snapshot)
+    return JSONResponse(value,headers={'Cache-Control':'no-store'})
+
+
 @router.get('/first-use')
 async def first_use_status(_user_id:int=Depends(require_local_root)):
     from core.first_use import snapshot

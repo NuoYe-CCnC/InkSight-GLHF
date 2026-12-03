@@ -72,6 +72,29 @@ def record_announcement_snapshot(state,document,*,now,success=False):
     except (KeyError,TypeError):return
 
 
+def transport_error_class(error):
+    import socket,ssl
+    code=getattr(error,'code',None)
+    if type(code) is int:
+        return {401:'unauthorized',403:'forbidden',429:'rate_limited'}.get(code,'http_'+str(code) if 100<=code<=599 else 'transport')
+    reason=getattr(error,'reason',error)
+    if isinstance(reason,(TimeoutError,socket.timeout)):return 'timeout'
+    if isinstance(reason,socket.gaierror):return 'dns'
+    if isinstance(reason,ssl.SSLError):return 'tls'
+    return 'transport'
+
+
+def record_publisher_health(state,*,result,phase,error_class=None,now=None):
+    now=time.time() if now is None else now
+    row=state.get('_publisher_health')
+    if not isinstance(row,dict):row={};state['_publisher_health']=row
+    row.update(last_cycle_at=now,result=result,phase=phase)
+    if error_class:
+        row.update(last_failure_at=now,failure_stage=phase,error_class=error_class)
+    if result=='verified':row.update(last_verified_at=now,failure_stage=None,error_class=None)
+    if result=='uploading':row['attempts']=min(1000000,(row.get('attempts',0) if type(row.get('attempts',0)) is int else 0)+1)
+
+
 def record_announcement_attempt(state,document,*,now,outcome):
     """Actual publish attempts, separate from model sends and free re-evaluation."""
     event=document.get('screen',{}).get('pages',{}).get('ai',{}).get('announcements',{}).get('selected_event')
@@ -389,6 +412,7 @@ def publish_one(webdav: str, user: str, password: str, mac: str, payload: dict, 
     if user:
         token = base64.b64encode(f"{user}:{password}".encode()).decode()
         auth = {"Authorization": f"Basic {token}"}
+    phase="upload"
     try:
         # 备份旧文件（若存在）
         backup = None
@@ -435,6 +459,7 @@ def publish_one(webdav: str, user: str, password: str, mac: str, payload: dict, 
         report['final_created'] = True
         report['upload_completed_at'] = time.time()
         # 校验
+        phase="readback"
         st, back = _webdav_request("GET", url, auth)
         if st != 200 or hashlib.sha256(back).hexdigest() != digest:
             # 校验失败：尽力恢复备份
@@ -448,8 +473,9 @@ def publish_one(webdav: str, user: str, password: str, mac: str, payload: dict, 
         report['readback_verified_at'] = time.time()
         return True
     except Exception as e:  # noqa: BLE001
-        hint = _hint_for(getattr(e, "code", None), e)
-        print(f"[pub ] 发布失败 {mac}: {hint}")
+        report["failure_stage"]=phase
+        report["error_class"]="readback_mismatch" if phase=="readback" and isinstance(e,RuntimeError) else transport_error_class(e)
+        print(f"[pub ] 发布失败：{phase}/{report['error_class']}")
         return False
 
 
@@ -590,8 +616,13 @@ def _run_unlocked(config, once=False, dry_run=False, force=False):
     devices = config["devices"]
     changed_any = False
     admin_token = os.environ.get("ADMIN_TOKEN") or config.get("admin_token", "")
+    if not dry_run:
+        record_publisher_health(state,result='checking',phase='local');save_state(state)
     if not dry_run and user:
-        ensure_webdav_dir(webdav, user, password)
+        try:ensure_webdav_dir(webdav,user,password)
+        except Exception as error:
+            record_publisher_health(state,result='failed',phase='cloud_directory',error_class=transport_error_class(error));save_state(state)
+            raise
     for dev in devices:
         mac = dev["mac"].upper()
         payloads = []
@@ -603,6 +634,7 @@ def _run_unlocked(config, once=False, dry_run=False, force=False):
         combined = combine_dashboard(payloads)
         if combined is None:
             print(f"[skip] {mac} 无可用内容")
+            if not dry_run:record_publisher_health(state,result="failed",phase="local_payload",error_class="payload_unavailable")
             continue
         original_event=combined.get('screen',{}).get('pages',{}).get('ai',{}).get('announcements',{}).get('selected_event')
         record_announcement_snapshot(state,combined,now=int(time.time()))
@@ -615,13 +647,17 @@ def _run_unlocked(config, once=False, dry_run=False, force=False):
         pubid = publication_id(combined)
         if not force and state.get(mac) == pubid:
             print(f"[same] {mac} publication_id 未变，跳过上传")
+            if not dry_run:record_publisher_health(state,result="unchanged",phase="local")
             continue
         combined["ts"] = int(time.time())  # 上传时刻：设备端活跃/休眠判定的时间源
         transport_receipt={}
         if not dry_run:
+            record_publisher_health(state,result='uploading',phase='upload')
             record_announcement_attempt(state,combined,now=time.time(),outcome='started');save_state(state)
         ok = publish_one(webdav, user, password, mac, combined, dry_run=dry_run,receipt=transport_receipt)
-        if not dry_run:record_announcement_attempt(state,combined,now=time.time(),outcome='readback_verified' if ok else 'transport_failed')
+        if not dry_run:
+            record_announcement_attempt(state,combined,now=time.time(),outcome='readback_verified' if ok else 'transport_failed')
+            record_publisher_health(state,result='verified' if ok else 'failed',phase='readback' if ok else transport_receipt.get('failure_stage','upload'),error_class=None if ok else transport_receipt.get('error_class','transport'))
         if ok:
             if dry_run:
                 # A simulated upload is never a successful publication receipt.

@@ -1,10 +1,10 @@
 # InkSight-GLHF
 
-[中文](README.md) · [Documentation](docs/README.md) · [test.31 notes](docs/releases/v0.1.0-test.31.en.md)
+[中文](README.md) · [Documentation](docs/README.md) · [test.32 notes](docs/releases/v0.1.0-test.32.en.md)
 
 **See your remaining seven-day Codex quota in the Mac menu bar, and follow AI usage, Chinese technology briefs and gold prices on a desk-sized e-paper display.** The usage page can show DeepSeek balances, manual resets and subscription dates. App Store subscribers can opt in to reading their Plus renewal date.
 
-**[Download Mac App · Apple Silicon](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.31/InkSight-macOS-arm64.zip)** · [Prerelease and checksums](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/tag/v0.1.0-test.31)
+**[Download Mac App · Apple Silicon](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.32/InkSight-macOS-arm64.zip)** · [Prerelease and checksums](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/tag/v0.1.0-test.32)
 
 Requires **Apple Silicon and macOS 26.5+**; actually tested on 26.5.2. CPython 3.11.15 is bundled. This is a public test release, ad-hoc signed and **not Developer ID signed or Apple-notarized**. The physical display also requires supported hardware, wiring and a local firmware build. No generic ready-to-flash firmware is distributed.
 
@@ -52,9 +52,9 @@ This is **not an official product** of OpenAI, DeepSeek, Xiaomi or a hardware ve
 
 ## Validation, source and license
 
-test.31 preserves the approved layout and menu stability, adds round-specific notice closure, transactional provisioning and a [first-use flow](docs/FIRST_USE_FLOW.en.md). Account recovery, user confirmation, official completion and local display expiry remain distinct. See [release notes](docs/releases/v0.1.0-test.31.en.md). A blank board, another new Mac and prolonged outages remain unverified.
+test.32 preserves approved layouts and the first-use flow, adds bounded network evidence, separate publisher/cloud/device status and [manual redacted diagnostics](docs/DIAGNOSTICS.en.md). Reopen expired sessions from Is; Accessibility is only needed for Apple renewal reading. See [validation and limits](docs/releases/v0.1.0-test.32.en.md). The original intermittent Wi-Fi root cause remains unknown.
 
-For development, download [InkSight-Source.zip](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.31/InkSight-Source.zip); it is not an installer. See [contributing](CONTRIBUTING.md), [source setup](docs/FIRST_USE.zh-CN.md) and the [documentation index](docs/README.md).
+For development, download [InkSight-Source.zip](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.32/InkSight-Source.zip); it is not an installer. See [contributing](CONTRIBUTING.md), [source setup](docs/FIRST_USE.zh-CN.md) and the [documentation index](docs/README.md).
 
 Project-owned code and four release messages use [`GPL-3.0-only`](LICENSE). Third-party code, fonts, news and services keep their own terms. Neither MiSans files nor generated glyph data are distributed in the repository, App source template or source ZIP. The previews are raster output, not font files. See [license scope](LICENSE-SCOPE.md), [third-party notices](THIRD_PARTY_NOTICES.md), [image provenance](docs/images/README.md) and [SBOM](SBOM.json).
 

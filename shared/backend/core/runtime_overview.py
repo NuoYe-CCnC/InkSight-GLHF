@@ -75,7 +75,9 @@ def _read(path):
         return {}
 
 
-def device_snapshot(cloud, receipts):
+def device_snapshot(cloud, receipts, *, now=None):
+    from . import network_evidence
+    now=time.time() if now is None else now
     rows = []
     devices = receipts.get('devices')
     for key, row in (devices if isinstance(devices, dict) else {}).items():
@@ -89,6 +91,8 @@ def device_snapshot(cloud, receipts):
                      'failure_at':stamp(row.get('network_failure_at')),
                      'failure_stage':row.get('network_failure_stage') if row.get('network_failure_stage') in {'wifi-scan','wifi-association','wifi-authentication','ip-dhcp','dns','tls','http','json'} else None,
                      'next_retry_at':None,
+                     'network_evidence':network_evidence.describe(row.get('network_diagnostics'),now),
+                     'contact_kind':row.get('contact_kind') if row.get('contact_kind') in {'verified_usb_network_receipt','verified_usb_failure_status'} else 'verified_usb_network_receipt',
                      'build_id': build if isinstance(build, str) and re.fullmatch(r'[A-Za-z0-9._-]{1,80}', build) else None})
         for field in ('flash_size_bytes', 'psram_size_bytes'):
             if type(row.get(field)) is int and 0 < row[field] <= 64*1024*1024:
@@ -145,6 +149,38 @@ def announcement_projection(data):
             'can_query': bool(data.get('enabled') and not data.get('busy'))}
 
 
+def connection_projection(cloud,device,service,now):
+    """Separate stale knowledge from a positively reported fault."""
+    row=cloud.get('_publisher_health');row=row if isinstance(row,dict) else {};cycle=stamp(row.get('last_cycle_at'))
+    failure=stamp(row.get('last_failure_at'));verified=stamp(row.get('last_verified_at'))
+    stage=row.get('failure_stage') if row.get('failure_stage') in {'cloud_directory','upload','readback','local_payload'} else None
+    error=row.get('error_class');allowed={'unauthorized','forbidden','rate_limited','timeout','dns','tls','transport','readback_mismatch','payload_unavailable'}
+    if error not in allowed and not (isinstance(error,str) and re.fullmatch('http_[1-5][0-9]{2}',error)):error=None
+    latest=max(device.get('devices') or [],key=lambda r:r.get('contact_at') or 0,default={})
+    evidence=latest.get('network_evidence') or {};contact=stamp(latest.get('contact_at'))
+    recent=bool(contact and 0<=now-contact<=300)
+    reported_failure=bool(evidence.get('current_stage') not in {None,'none'})
+    return dict(publisher_state='paused' if service.get('paused') else 'unknown' if not cycle else 'stale_record' if now-cycle>300 else
+                    'local_payload_failure' if stage=='local_payload' and failure and failure>(verified or 0) else
+                    'cloud_failure' if stage and failure and failure>(verified or 0) else 'running',
+                publisher_checked_at=cycle,cloud_failure_stage=stage,cloud_error_class=error,last_cloud_failure_at=failure,
+                device_state='reported_failure' if recent and reported_failure else 'stale_receipt' if contact and not recent else
+                    'last_fetch_succeeded' if recent and latest.get('fetch_at') else 'unknown',
+                device_contact_at=contact,current_failure_stage=evidence.get('current_stage') if recent and reported_failure else None,
+                next_retry_at=None,device_is_live=False,
+                basis='local_publisher_record_and_image_verified_USB; no ongoing device telemetry')
+
+
+def migration_projection(data):
+    if not isinstance(data,dict) or data.get('schema')!=1 or data.get('state')!='completed':return {'state':'unknown'}
+    def version(value):return value if isinstance(value,str) and re.fullmatch(r'v\d{1,3}\.\d{1,3}\.\d{1,3}(?:-test\.\d{1,4})?',value) else None
+    target=version(data.get('to_version'))
+    if not target:return {'state':'unknown'}
+    groups=data.get('preserved_user_data_groups')
+    return dict(schema=1,state='completed',from_version=version(data.get('from_version')),to_version=target,completed_at=stamp(data.get('completed_at')),
+        configuration_structure_validated=data.get('configuration_structure_validated') is True,preserved_user_data_groups=groups if type(groups) is int and 0<=groups<=100 else None)
+
+
 def snapshot():
     from . import desktop_service, gold_feed, news_brief, news_schedule, codex_announcements
     now = time.time()
@@ -153,7 +189,12 @@ def snapshot():
     cloud = _read(CLOUD_FILE)
     receipts = _read(state_store.state_path('codex_event_receipts.json'))
     result = {'as_of': now, 'native': native_snapshot(now), 'service': service,
-              'device': device_snapshot(cloud, receipts), 'feeds': {}}
+              'device': device_snapshot(cloud, receipts,now=now), 'feeds': {}}
+    version_dir=Path(__file__).resolve().parents[4]
+    result['migration']=migration_projection(_read(version_dir/'migration.json')) if re.fullmatch(r'v\d{1,3}\.\d{1,3}\.\d{1,3}(?:-test\.\d{1,4})?',version_dir.name) else {'state':'unknown'}
+    result['connection']=connection_projection(cloud,result['device'],service,now)
+    apple=_read(state_store.state_path('apple_subscription.json'));permission_at=stamp(apple.get('permission_reported_at'))
+    result['permissions']={'accessibility':'unknown' if not permission_at or not 0<=now-permission_at<=120 else 'trusted' if apple.get('accessibility_trusted') is True else 'not_granted' if apple.get('accessibility_trusted') is False else 'unknown','reported_at':permission_at,'required_for':'apple_subscription_read_only','configuration_requires_accessibility':False}
     for name, load in [('news', news_schedule.news_publication_snapshot), ('gold', gold_feed.status), ('announcements', codex_announcements.diagnostics)]:
         try:
             data = load()

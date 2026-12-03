@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -219,6 +220,9 @@ def ensure_install(template: Path, data_root: Path, version: str) -> dict:
             _ensure_env(runtime)
             _initialize_blank_config(runtime)
             _validate_config(runtime)
+            _atomic_json(staging / "migration.json", {"schema": 1, "from_version": previous[0] if previous else None,
+                "to_version": version, "completed_at": time.time(), "configuration_structure_validated": True,
+                "preserved_user_data_groups": len(copied), "state": "completed"})
             os.replace(staging, target_parent)
             _atomic_json(root / "current.json", {"schema": 1, "version": version})
             return {"status": "installed", "version": version,

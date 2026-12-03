@@ -265,6 +265,10 @@ def run_flash(ident):
                 import json
                 try:receipt=json.loads(result.stdout or '{}')
                 except ValueError:receipt={}
+                if result.returncode==0 and receipt.get('diagnostic_only') is True:
+                    from .codex_event_receipts import record_network_status
+                    if record_network_status(job['mac'],receipt,time.time()):
+                        fw._set('flashes',ident,network_status_receipt=receipt,progress='写入已校验；设备已报告网络失败，请查看诊断，尚未成功取数')
                 if result.returncode==0 and receipt.get('network_verified') is True:
                     from .codex_event_receipts import record as record_event_receipt
                     record_event_receipt(job['mac'],receipt,time.time())

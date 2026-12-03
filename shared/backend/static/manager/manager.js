@@ -289,6 +289,8 @@ $("readAutomationStatus").addEventListener("click",async()=>{try{const result=aw
 
 function bjDateTime(epoch){return epoch?new Date(Number(epoch)*1000).toLocaleString("zh-CN",{hour12:false,timeZone:"Asia/Shanghai"}):"--"}
 
+$("reloadConsole").addEventListener("click",()=>{if(confirmLeaveDirty())location.reload();});
+
 function renderAnnouncementSettings(cfg){
  const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
  const switches={announcementFollowup:"followup_enabled",announcementWhenreset:"whenreset_enabled",announcementNextreset:"nextreset_enabled",announcementOfficial:"official_changelog_enabled",announcementFallback:"original_fallback_enabled"};

@@ -92,6 +92,8 @@ def report_permission(trusted):
         s = _load()
         before=dict(s)
         s['accessibility_trusted'] = bool(trusted)
+        now=time.time()
+        if now-s.get('permission_reported_at',0)>=60 or before.get('accessibility_trusted')!=bool(trusted):s['permission_reported_at']=now
         if not trusted:
             s['blocked'] = '待授权'
         elif s.get('blocked') == '待授权':
