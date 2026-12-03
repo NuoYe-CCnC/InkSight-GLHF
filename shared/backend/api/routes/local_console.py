@@ -43,8 +43,13 @@ async def codex_announcement_received(request:Request,_user_id:int=Depends(requi
     from core.codex_announcements import confirm_received
     body=await request.json()
     if not isinstance(body,dict) or not isinstance(body.get('event_id'),str) or len(body['event_id'])>100:raise HTTPException(422,'event_id required')
-    try:return {'ok':True,'confirmation':await run_in_threadpool(confirm_received,body['event_id'])}
-    except ValueError as error:raise HTTPException(409,str(error)) from None
+    try:return {'ok':True,'confirmation':await run_in_threadpool(confirm_received,body['event_id'],expected_revision=body.get('revision'))}
+    except ValueError as error:
+        labels={'event_changed_refresh_first':'预告已更新，请刷新后再确认，避免关闭新一轮。',
+                'event_already_closed_or_unavailable':'本轮已关闭或原文不可用，请刷新状态。',
+                'verified_reset_event_not_found':'没有找到仍受支持的可信预告，请先刷新原文。',
+                'account_not_confirmed':'当前账户尚未确认，暂不能记录个人到账。'}
+        raise HTTPException(409,labels.get(str(error),'确认未能保存，请刷新后重试；未操作账户额度。')) from None
 
 
 @router.get('/automation')
@@ -100,6 +105,12 @@ async def bootstrap(user_id: int = Depends(require_local_root)):
         "openai_costs": openai_costs.snapshot(),
         "openai_costs_credential": openai_costs.credential_state(),
     }
+
+
+@router.get('/first-use')
+async def first_use_status(_user_id:int=Depends(require_local_root)):
+    from core.first_use import snapshot
+    return {'ok':True,'first_use':await run_in_threadpool(snapshot)}
 
 
 @router.get("/overview")

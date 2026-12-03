@@ -133,13 +133,13 @@ def _revisions(state, cfg, now, context):
 
 
 def _prepare_followups(state,revisions,cfg,now):
-    local=[dict(row,personal_received=bool(row.get('kind')=='reset_grant' and observations.user_confirmed(row))) for row in revisions]
+    local=[dict(row,personal_received=bool(observations.user_confirmed(row))) for row in revisions]
     followup.prepare(state,local,cfg,now)
 
 
 def _events(state,cfg,now,context):
     revisions,rejected=_revisions(state,cfg,now,context)
-    return parser.select_events(revisions,now=now,plan=context.get('plan')),rejected
+    return parser.select_events([r for r in revisions if not observations.user_confirmed(r)],now=now,plan=context.get('plan')),rejected
 
 
 def _snapshot(state, cfg, now, context, *, show_reset=True):
@@ -148,7 +148,7 @@ def _snapshot(state, cfg, now, context, *, show_reset=True):
     result=dict(schema_version=2,enabled=True,quota_reset=None,reset_grant=None,reset_unspecified=None,
                 selected_event=None,canonical_source_url=None,target_author=cfg['target_handle'].lower(),capabilities=['exact','date_range','unknown','canonical_source_v1'])
     for kind,row in events.items():
-        if kind=='reset_grant' and observations.user_confirmed(row):continue
+        if observations.user_confirmed(row):continue
         valid_until=row['expires_at']
         if row['plans'] and 'all' not in row['plans'] and context.get('plan'):
             if not parser.finite(context.get('plan_valid_until')):continue
@@ -192,7 +192,7 @@ def processing_explanation(state,cfg,now,context):
     out=[]
     for r in sorted(latest.values(),key=lambda r:(r['published_at'],r.get('semantic_id')=='next_reset',r['event_id']),reverse=True)[:8]:
         status=r.get('status')
-        reason=('user_confirmed' if r.get('kind')=='reset_grant' and observations.user_confirmed(r) else
+        reason=('user_confirmed' if observations.user_confirmed(r) else
                 'official_completed' if status=='fulfilled' else 'official_retracted' if status=='retracted' else
                 'display_ended_unconfirmed' if r.get('expires_at',0)<=now else
                 'source_unavailable' if status=='unavailable' else 'needs_confirmation' if status=='uncertain' else 'active')
@@ -221,7 +221,9 @@ def diagnostics(*, now=None) -> dict:
                               remaining=context["remaining"], events={k: v for k, v in active.items() if k in {"quota_reset", "reset_grant",'reset_unspecified'} and v})
         model_status=analysis_pipeline.snapshot()
         busy=bool(_poll_lock.locked() or state.get('inflight_until',0)>now or state.get('manual_pending'))
-        summary_text=('正在查询' if busy else '来源待人工处理' if state.get('auth_blocked') else
+        processing=processing_explanation(state,cfg,now,context)
+        user_closed=bool(not active.get('selected_event') and processing and processing[0]['outcome']=='user_confirmed')
+        summary_text=('正在查询' if busy else '此账户已确认本轮，已收起提醒' if user_closed else '来源待人工处理' if state.get('auth_blocked') else
                       '简报模型密钥待核对，规则识别继续' if model_status.get('auth_blocked') else
                       '已抓到原文，分析失败；请查看失败字段' if str(model_status.get('last_result','')).startswith(('analysis_','model_http_','model_invalid')) else
                       '原文已采集，分析待处理' if model_status.get('pending') else
@@ -242,12 +244,12 @@ def diagnostics(*, now=None) -> dict:
                 'series_records':state.get('series_records',[]),
                 'event_history':list((state.get('event_history') or {}).values())[-50:],
                 'recent_candidates':_candidate_diagnostics(state,active,now,cfg),
-                'processing':processing_explanation(state,cfg,now,context),
+                'processing':processing,
                 'next_query_at':_next_query_time(config,state,cfg,now,context,active),
                 'last_error':state.get('last_error'),'request_trace':state.get('request_trace',[]),
                 'publication':_publication_diagnostics(active),'account_observation':observations.snapshot(now),
                 'personal_confirmations':observations.confirmations(),
-                'confirmable_events':[r for r in _revisions(state,cfg,now,context)[0] if r.get('kind')=='reset_grant' and r.get('status') in {'pending','expired'} and context.get('account_present') and context.get('plan') and (not r.get('plans') or 'all' in r['plans'] or context['plan'] in r['plans']) and not observations.user_confirmed(r)],
+                'confirmable_events':_confirmable_events(state,cfg,now,context),
                 'daily_runs':state.get('daily_runs',{}),
                 'retired_originals':state.get('retired_originals',[]),
                 'source_authors':public_events.authors(cfg),'source_statuses':state.get('source_statuses',{}),
@@ -860,12 +862,22 @@ def stop_poller():
         _thread.join(timeout=1)
 
 
-def confirm_received(event_id,now=None,*,via='local_console'):
+def _confirmable_events(state,cfg,now,context):
+    if not context.get('account_present') or not context.get('plan'):return []
+    rows,_=_revisions(state,cfg,now,context);latest={}
+    for r in sorted(rows,key=lambda r:(r['published_at'],r['post_id'])):latest[r['event_id']]=r
+    return [r for r in latest.values() if r.get('kind') in view.KINDS and r.get('status') in {'pending','expired'}
+            and (not r.get('plans') or 'all' in r['plans'] or context['plan'] in r['plans']) and not observations.user_confirmed(r)]
+
+
+def confirm_received(event_id,now=None,*,via='local_console',expected_revision=None):
     """Resolve a trusted local public event before persisting a user receipt."""
     now=time.time() if now is None else now
     cfg=(_config().get('codex_announcements') or policy.DEFAULTS);state=_state(cfg)
     revisions,_=_revisions(state,cfg,now,dict(plan=None))
-    rows=[r for r in revisions if r.get('event_id')==event_id and r.get('kind')=='reset_grant']
-    if not rows:raise ValueError('verified_grant_event_not_found')
+    rows=[r for r in revisions if r.get('event_id')==event_id and r.get('kind') in view.KINDS]
+    if not rows:raise ValueError('verified_reset_event_not_found')
     event=max(rows,key=lambda r:(r['published_at'],r['post_id']))
+    if event.get('status') not in {'pending','expired'}:raise ValueError('event_already_closed_or_unavailable')
+    if expected_revision is not None and expected_revision!=event.get('revision'):raise ValueError('event_changed_refresh_first')
     return observations.confirm_user(event,now,via=via)

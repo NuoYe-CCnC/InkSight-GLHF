@@ -153,7 +153,7 @@ def test_v4_real_menu_cpp_two_pages_and_safe_expiry(binaries,graphics,tmp_path,m
 
 def test_verified_completion_or_retraction_only_closes_that_round():
     source=posts()[1];now=SECOND+3600
-    for text,status in [('All done.','fulfilled'),('Cancelled.','retracted')]:
+    for text,status in [('Next reset completed.','fulfilled'),('Next reset cancelled.','retracted')]:
         reply=dict(source,id='2128999999999999999',url='https://x.com/thsottiaux/status/2128999999999999999',text=text,published_at=now,parent_id=source['id'])
         rows,_=p.parse_posts([source,reply],now=now+1)
         assert not p.select_events(rows,now=now+1,plan='plus')

@@ -122,12 +122,20 @@ def quota_snapshot_base(*, now: float | None = None) -> dict:
 
 def snapshot(*, now: float | None = None) -> dict:
     result = quota_snapshot_base(now=now)
-    from .codex_reset_observations import snapshot as reset_observation_snapshot
-    result["account_reset_observation"] = reset_observation_snapshot(time.time() if now is None else now)
+    from . import codex_reset_observations as observations
     # Forecast failures cannot corrupt the independent real 7D quota result.
     try:
         from .codex_announcements import snapshot as announcement_snapshot
         result["announcements"] = announcement_snapshot(now=now)
     except Exception:
-        result["announcements"] = None
+        result['announcements']=None
+    try:
+        selected=(result['announcements'] or {}).get('selected_event')
+        stamp=time.time() if now is None else now
+        local=observations.sample(stamp)
+        if result.get('reason') is not None:local.update(valid=False,quota_valid=False)
+        observations.observe([selected] if selected else [],local,stamp)
+    except Exception:
+        pass  # A private observation error cannot hide a valid public event.
+    result["account_reset_observation"]=observations.snapshot(time.time() if now is None else now)
     return result

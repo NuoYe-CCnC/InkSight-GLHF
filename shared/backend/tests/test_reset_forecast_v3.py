@@ -109,7 +109,7 @@ def test_private_count_freshness_identity_order_and_overlap(env,counts,identitie
     for count,identity,offset in zip(counts,identities,stamps):
         stamp=now+offset
         obs.observe([event,dict(event,event_id='overlapping-plan')],dict(identity=identity,valid=True,count=count,stamp=stamp),stamp)
-    result=obs.snapshot(now+max(stamps));assert len(result['observations'])==expected
+    result=obs.snapshot(now+max(stamps),identity=identities[-1]);assert len(result['observations'])==expected
     if expected:assert result['observations'][0]['text']=='可用重置次数 2→3'
     assert 'identity' not in json.dumps(result) and 'same' not in json.dumps(result)
 

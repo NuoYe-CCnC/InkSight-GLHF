@@ -13,10 +13,10 @@
     fact(facts,'本机 App',native.state==='current'?`${native.version} · 构建 ${native.build}`:'未知（等待 App 最近报告）');
     fact(facts,'后台服务',data.service?.paused?'已暂停':data.service?'运行中':'未知');
     fact(facts,'设备已确认固件',boards.length?boards.map(r=>`${r.build_id||'构建未知'} · ${r.capability?`预告 v${r.capability}`:'能力未知'}`).join('；'):'未知（尚无可信设备回执）');
-    fact(facts,'最近设备联系',when(Math.max(0,...boards.map(r=>Number(r.contact_at)||0))));
+    fact(facts,'最近已知设备联系（USB回执）',when(Math.max(0,...boards.map(r=>Number(r.contact_at)||0))));
     const latest=boards.reduce((a,b)=>(Number(b.contact_at)||0)>(Number(a?.contact_at)||0)?b:a,null);
     fact(facts,'设备最近成功取数',when(latest?.fetch_at));
-    fact(facts,'设备最近失败',latest?.failure_stage?`${latest.failure_stage} · ${when(latest.failure_at)}`:'未知（最近回执未提供）');
+    fact(facts,'设备最近失败',latest?.failure_stage?`${({'wifi-scan':'未发现可连接网络','wifi-association':'关联未完成','wifi-authentication':'认证或关联失败','ip-dhcp':'未取得IP地址',dns:'域名解析失败',tls:'安全连接失败',http:'取数请求失败',json:'返回数据无法解析'})[latest.failure_stage]||'阶段待核对'} · ${when(latest.failure_at)}${latest.fetch_at&&latest.failure_at&&latest.fetch_at>latest.failure_at?'；此后已成功取数':''}`:'未知（最近回执未提供）');
     fact(facts,'设备下次重试','未知（离线或深睡时无法实时确认）');
     fact(facts,'最近云端回读',when(device.readback_at));
     document.getElementById('runtimeFeedback').textContent=`本机状态读取于 ${when(data.as_of)}`;
@@ -40,15 +40,17 @@
           fact(group,'预计时间',row.target_at?when(row.target_at):'时间待确认');
           fact(group,'时区依据',row.timezone?`${row.timezone} · ${row.timezone_basis==='verified_same_event_context'?'已验证同事件上下文':'原文或已验证上下文'}`:'原文未注明，不推测作者时区');
           fact(group,'本地显示期限',when(row.display_until));
+          if(row.retention_basis==='round_reference_ambiguous')fact(group,'未闭环原因','原文未明确完成哪一轮，不据此关闭下一轮计划');
           if(row.retention_basis==='unknown_tomorrow_civil_envelope')fact(group,'期限说明','按明日日期范围有界保留，最长72小时；不是官方截止时间');
           if(row.retention_basis==='approximate_target_plus_6h')fact(group,'期限说明','约定时间后保留6小时，不代表已经完成');
           for(const quote of row.evidence||[])fact(group,'原文依据',quote);
+          if(row.source_url){try{const url=new URL(row.source_url);if(url.protocol==='https:'&&!url.username&&!url.password){const source=node('a',row.outcome==='active'?'查看此预告原文':'查看此历史原文');source.href=url.href;source.target='_blank';source.rel='noreferrer noopener';group.append(source);}}catch(_error){}}
           history.append(group);
         }
         card.append(history);
       }
       const actions=node('div',undefined,'actions');
-      for(const [index,url] of (item.links||[]).entries()) {try{const parsed=new URL(url);if(!['https:','http:'].includes(parsed.protocol)||parsed.username||parsed.password)continue;const link=node('a',`查看原文${index+1}`,'secondary link-button compact');link.href=parsed.href;link.target='_blank';link.rel='noreferrer noopener';actions.append(link);}catch(_error){}}
+      for(const [index,url] of (item.links||[]).entries()) {try{const parsed=new URL(url);if(!['https:','http:'].includes(parsed.protocol)||parsed.username||parsed.password)continue;const link=node('a',`${key==='announcements'?(item.result==='selected'?'查看当前预告原文':'查看历史原文'):'查看原文'}${index+1}`,'secondary link-button compact');link.href=parsed.href;link.target='_blank';link.rel='noreferrer noopener';actions.append(link);}catch(_error){}}
       const button=node('button',key==='news'?'查看内容与任务':'重新查询','secondary');button.type='button';
       if(key==='news'){button.onclick=()=>document.querySelector('[data-go="content"]').click();}
       else {button.disabled=!item.can_query;button.title=key==='announcements'?'沿用已有调度与预算，开启分析时可能使用模型':'沿用金价请求间隔与退避';button.onclick=async()=>{button.disabled=true;try{const reply=await api(`/overview/check/${key}`,{method:'POST'});if(reply.accepted===false||reply.ok===false){document.getElementById('runtimeFeedback').textContent=reply.disabled?'此项已关闭':reply.error_class?'查询暂未成功，请查看状态原因':'请求已合并或需等待既有重试时段';}else{document.getElementById('runtimeFeedback').textContent=key==='announcements'?'查询已登记，后台将按现有预算处理；稍后刷新状态':'查询已完成';}}catch(error){document.getElementById('runtimeFeedback').textContent=`查询未完成：${error.message}`;}finally{try{const feedback=document.getElementById('runtimeFeedback').textContent;const latest=await api('/overview');render(latest.runtime);document.getElementById('runtimeFeedback').textContent=feedback;}catch(_error){button.disabled=false;}}};}

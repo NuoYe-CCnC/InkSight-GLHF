@@ -95,11 +95,26 @@ def enrich(posts, rows, now):
     for post in sorted(posts,key=lambda p:p['published_at']):
         parent=by.get(post.get('parent_id'))
         if not parent or post.get('author_id')!=parent.get('author_id') or post.get('author')!=parent.get('author'):continue
-        match=re.fullmatch(r"(cancelled|canceled|withdrawn|done|completed|all done)[.!]?",post['text'].strip(),re.I)
+        match=re.fullmatch(r"(?:(previous|next|tomorrow['’]s) reset(?: is| was)?\s+)?(cancelled|canceled|withdrawn|done|completed|all done)[.!]?",post['text'].strip(),re.I)
         if not match or not 0<post['published_at']-parent['published_at']<=MAX_RETENTION:continue
-        prior=next((r for r in new if r['post_id']==parent['id'] and r.get('semantic_id')=='next_reset'),None)
+        siblings=[r for r in new if r['post_id']==parent['id']]
+        # A mixed post has two rounds; an unqualified completion may refer
+        # to the earlier round. Require a literal qualifier rather than guess.
+        if len({r.get('semantic_id') for r in siblings})>1 and not match[1]:
+            prior=next(r for r in siblings if r.get('semantic_id')=='next_reset')
+            unresolved=dict(prior,post_id=post['id'],source_url=post['url'],published_at=post['published_at'],
+                event_id=f"{post['author_id']}:{post['id']}:unresolved",semantic_id='unresolved_completion',
+                status='uncertain',event_phase='uncertain',completion_state='not_confirmed',
+                time_basis='round_reference_ambiguous',retention_basis='round_reference_ambiguous',
+                field_sources={'status':dict(post_id=post['id'],quote=post['text'],checked_by=VERSION)},
+                evidence={'post_ids':[parent['id'],post['id']],'text':post['text']})
+            unresolved['revision']=hashlib.sha256(json.dumps(unresolved,sort_keys=True).encode()).hexdigest()[:24]
+            new.append(unresolved)
+            continue
+        semantic='previous_completed' if (match[1] or '').lower()=='previous' else 'next_reset'
+        prior=next((r for r in siblings if r.get('semantic_id')==semantic),None)
         if not prior:continue
-        status='retracted' if match[1].lower() in {'cancelled','canceled','withdrawn'} else 'fulfilled'
+        status='retracted' if match[2].lower() in {'cancelled','canceled','withdrawn'} else 'fulfilled'
         terminal=dict(prior,post_id=post['id'],published_at=post['published_at'],source_url=post['url'],
             status=status,event_phase=status,delivery_state='completed' if status=='fulfilled' else 'retracted',completion_state='official_'+status,
             field_sources={'status':dict(post_id=post['id'],quote=post['text'],checked_by=VERSION)},

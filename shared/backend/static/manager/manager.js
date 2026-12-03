@@ -246,19 +246,26 @@ function renderAnnouncementDiagnostics(result){
   const fieldLabels={plans:"适用套餐",count:"发放次数",time:"时间依据",root_post_id:"回复关系",stages:"发放阶段",usage:"返回用量",finish_reason:"输出是否截断",content:"返回内容",evidence:"原文证据",event:"事件内容",response:"服务返回"};
   const ruleLabels={unsupported_scope:"套餐标记不受支持",scope_not_verified:"套餐缺少对应原文证据",count_not_literal:"次数没有直接证据",nonliteral_field_evidence:"字段证据不属于本条事件",model_truncated_or_incomplete:"返回未完成或被截断",invalid_json:"返回不是完整的规定格式",model_blank:"返回内容为空",unverified_event_source:"原帖或回复关系未核实",negative_grant_not_future:"原文是否定或取消，不能作为未来发放",historical_completion_not_future:"原文说明已完成，不能作为未来发放"};
   section("分析与展示",[["抓取",result.last_success_at?"原文已抓取":"尚未抓取成功"],["分析",analysisLabels[analysis.last_result]||(String(analysis.last_result||"").startsWith("analysis_")?"分析未通过校验":"尚无已通过的分析记录")],
-    ["待处理事件",analysis.pending||0],["当前展示",result.selected_event?"已选中公开预告":result.personal_confirmations?.length?"此账户已确认收到，已收起该提醒":"没有当前有效预告"],
+    ["待处理事件",analysis.pending||0],["当前展示",result.selected_event?"已选中公开预告":(result.processing||[])[0]?.outcome==="user_confirmed"?"此账户已确认本轮，已收起该提醒":(result.processing||[])[0]?.outcome==="display_ended_unconfirmed"?"显示期限结束，未确认完成":"没有当前有效预告"],
     ["最近分析失败",lastFailure?`${stageLabels[lastFailure.stage]||"分析检查"}：${ruleLabels[lastFailure.rule]||"该项未通过检查"}；需核对${fieldLabels[lastFailure.field]||"返回内容"}`:"旧版未保存具体失败细节，不能倒推原因"],
     ["付费次数限制","每个实质事件最多3次，重启或重复查询不重新计数"]]);
   for(const row of (result.personal_confirmations||[]).slice(-5))section("个人到账确认",[["确认来源","用户确认，非自动检测"],["确认记录时间",stamp(row.recorded_at)],["实际到账时刻 / 次数","未据此推断"]]);
-  const closed=new Set((result.personal_confirmations||[]).map(row=>row.event_id));
-  for(const row of (result.confirmable_events||[]).filter(row=>!closed.has(row.event_id)).slice(-4)){
-    const button=node("button","此条已收到");button.type="button";button.className="secondary compact";
-    button.addEventListener("click",async()=>{button.disabled=true;try{await api("/codex-announcements/received",{method:"POST",body:JSON.stringify({event_id:row.event_id})});toast("已记录你的确认；不会操作重置机会");$("readAnnouncements").click()}catch(error){toast(error.message,true);button.disabled=false}});
+  for(const row of (result.confirmable_events||[]).slice(-4)){
+    const button=node("button",row.kind==="reset_grant"?"此条我已收到":"此轮我已确认重置");button.type="button";button.className="secondary compact";
+    button.addEventListener("click",async()=>{button.disabled=true;try{await api("/codex-announcements/received",{method:"POST",body:JSON.stringify({event_id:row.event_id,revision:row.revision})});toast("已记录你的确认；不会操作重置机会");$("readAnnouncements").click()}catch(error){toast(error.message,true);button.disabled=false}});
     root.append(node("p",`公开预告 ${row.post_id} · 只记录本账户确认`),button);
   }
+  const historical=node("details");historical.append(node("summary","历史预告与撤下原因"));
+  for(const row of (result.event_history||[]).slice(-20).reverse()){
+    const description=row.outcome==="expired_not_confirmed"?"显示期限结束，未确认完成":row.status==="fulfilled"?"官方完成":row.status==="retracted"?"官方撤回":"历史识别记录，不代表仍在展示";
+    historical.append(node("p",`${stamp(row.published_at)} · ${description}`));
+    if(typeof row.source_url==="string"&&/^https:\/\/(?:x\.com|twitter\.com)\/[A-Za-z0-9_]{1,15}\/status\/[0-9]{5,24}$/.test(row.source_url)){const link=node("a","查看历史原文");link.href=row.source_url;link.target="_blank";link.rel="noreferrer noopener";historical.append(link);}
+  }
+  root.append(historical);
   const days=Object.entries(result.daily_runs||{}).slice(-3);
   section("每日查询记录",days.map(([slot,row])=>[slot,`首次开始 ${stamp(row.first_started_at)}；首次成功 ${stamp(row.first_success_at)}；最后成功 ${stamp(row.last_success_at)}`]));
   section("已退休的核验线索",(result.retired_originals||[]).slice(-8).map(row=>[row.id,"超出核验时效，保留历史，不占用新消息核验次数"]));
+  section("个人额度回升观察",(result.account_observation?.quota_observations||[]).map(row=>[row.text,`${stamp(row.at)} · ${row.context==="same_window"?"同一窗口":"窗口或套餐已变化"}；原因未确认，不关闭预告`]));
   section("个人次数观察",(result.account_observation?.observations||[]).map(row=>[row.text,`${stamp(row.at)} · 不归因于特定预告`]));
   for(const [name,row] of Object.entries(result.source_statuses||{}))section(name,[["来源核验",row.reason||row.state],["最近检查",stamp(row.at)],["新增 / 重复线索",`${row.new_links??"--"} / ${row.duplicate_links??"--"}`]]);
   const publication=result.publication||{};

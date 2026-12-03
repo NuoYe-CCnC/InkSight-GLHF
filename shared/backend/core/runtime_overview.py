@@ -134,7 +134,8 @@ def announcement_projection(data):
             {'source_url':safe_link(row.get('source_url')),'evidence':[q[:500] for q in row.get('evidence',[])[:2] if isinstance(q,str)]})
     if not event and result=='no_active_event' and processing:
         outcome=processing[0].get('outcome')
-        if outcome in {'official_completed','official_retracted','display_ended_unconfirmed','needs_confirmation'}:result=outcome
+        if outcome=='user_confirmed':result='received'
+        elif outcome in {'official_completed','official_retracted','display_ended_unconfirmed','needs_confirmation'}:result=outcome
     return {'result': result, 'processing':processing, 'source_at': stamp(event.get('published_at') or event.get('public_published_at')) or max((stamp(r.get('published_at')) or 0 for r in originals), default=0) or None,
             'checked_at': stamp(data.get('last_attempt_at')), 'success_at': stamp(data.get('last_success_at')),
             'failure_stage': code(failure.get('stage')), 'failure_rule': code(failure.get('rule')),

@@ -11,6 +11,7 @@
   <script src="/static/manager/manager.js" defer></script>
   <script src="/static/manager/runtime-overview.js" defer></script>
   <script src="/static/manager/firmware-setup.js" defer></script>
+  <script src="/static/manager/first-use.js" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -33,7 +34,8 @@
       </header>
 
       <section class="page is-active" data-page-panel="overview">
-        <div class="preparation-entry"><p>第一次连接屏幕，或准备更新设备？</p><button class="secondary" data-go="maintenance">设备首次使用 / 固件</button></div>
+        <div class="preparation-entry"><p>第一次连接屏幕，或准备更新设备？</p><button class="secondary" id="openFirstUse" type="button">按步骤开始 / 保留设置升级</button></div>
+        <details class="panel first-use" id="firstUse"><summary>首次使用与保留设置升级</summary><div class="heading"><h2 id="firstUseTitle">正在读取步骤</h2><button class="secondary" id="refreshFirstUse" type="button">刷新步骤</button></div><p class="fine" id="firstUseFeedback" role="status" aria-live="polite">只读取现有状态，不会更改配置或启动任务。</p><ol id="firstUseSteps" class="first-use-steps"></ol></details>
         <div class="status-strip" id="systemStatus"><div><i></i><strong>正在读取本机状态</strong></div><p>请稍候</p></div>
         <article class="panel runtime-panel" aria-labelledby="runtimeTitle">
           <div class="heading"><div><h2 id="runtimeTitle">运行总览</h2><p class="fine">只读取本机已有记录，刷新此处不会抓取远程或调用模型。时间使用本机时区。</p></div><button class="secondary" id="refreshRuntime" type="button">刷新运行状态</button></div>

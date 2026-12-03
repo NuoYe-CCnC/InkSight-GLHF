@@ -5,7 +5,7 @@ import SwiftUI
 import ServiceManagement
 import ApplicationServices
 
-private let appVersion = "v0.1.0-test.30"
+private let appVersion = "v0.1.0-test.31"
 private let inkBlue = Color.primary
 
 @main

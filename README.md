@@ -1,10 +1,10 @@
 # InkSight-GLHF
 
-[English](README.en.md) · [使用文档](docs/README.md) · [test.30 更新说明](docs/releases/v0.1.0-test.30.zh-CN.md)
+[English](README.en.md) · [使用文档](docs/README.md) · [test.31 更新说明](docs/releases/v0.1.0-test.31.zh-CN.md)
 
 **InkSight 把 Codex 七日剩余额度放进 Mac 菜单栏，把 AI 用量、中文科技简报和金价放上桌面的墨水屏。** 用量页可显示 DeepSeek 余额、手动重置次数和订阅日期。通过 App Store 订阅 Plus 的用户可授权读取续期日。
 
-**[下载 Mac App · Apple Silicon](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.30/InkSight-macOS-arm64.zip)** · [测试版与校验文件](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/tag/v0.1.0-test.30)
+**[下载 Mac App · Apple Silicon](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.31/InkSight-macOS-arm64.zip)** · [测试版与校验文件](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/tag/v0.1.0-test.31)
 
 要求 **Apple Silicon、macOS 26.5+**，实际验证 26.5.2；App 内含 Python 3.11.15。当前为公开测试版，ad-hoc 签名，**无 Apple Developer ID 签名或公证**。实体屏另需下列硬件、接线及本机固件准备；不提供通用预编译固件。
 
@@ -45,16 +45,16 @@ Is 菜单：有效预告附星号，可核对原文；历史回放不代表当�
 
 - **远程新闻源全部关闭**，需用户逐源审查条款并启用。预告也默认关闭，启用才访问相关公开来源；已有用户开关在升级时保留。
 - Codex 来自可获得的本机窗口，不等于 OpenAI API 账单。可选 `API 本月消费`是所选组织的 **UTC 自然月**成本，不是 API 余额；DeepSeek 今日 Token 是本项目直接记录与余额估算按规则汇总的指标，不是官方全账户总账。未知显示 `--`。[配置与数据口径](docs/CONFIGURATION.zh-CN.md)
-- test.30 保留本人回复与有界系列上下文，并隔离不同事件的失败与预算、午夜和待定时间，以北京时间展示，并提供原文入口及来源诊断。实验来源可能遗漏或变化，**不保证提前预告、个人适用或到账**，不改变真实额度、重置次数或切页逻辑。[预告 v3](docs/CODEX_FORECAST_V3.zh-CN.md)
+- test.31 保留本人回复与有界系列上下文，并隔离不同事件的失败与预算、午夜和待定时间，以北京时间展示，并提供原文入口及来源诊断。实验来源可能遗漏或变化，**不保证提前预告、个人适用或到账**，不改变真实额度、重置次数或切页逻辑。[预告 v3](docs/CODEX_FORECAST_V3.zh-CN.md)
 - Is 显示本机有效 Codex 7D 缓存的剩余整数百分比，缺失或过期为 `-`；有效实验预告加 `*`。关闭窗口保留后台，退出请用 Is 菜单。源码独立部署需自行创建管理员，**没有默认用户名或密码**。[菜单与本机会话](docs/MENU_BAR.zh-CN.md)
 
 本项目不是 OpenAI、DeepSeek、小米或硬件厂商的官方产品。私有配置、密钥、设备地址、账本和运行状态不公开。[安全问题请私密报告](SECURITY.md)。
 
 ## 验证、源码与许可
 
-test.30 累计包含菜单栏稳定性、预告 v3、逐事件预算与个人确认，并新增同帖多轮语义、EOD/未知时区的有界显示期限及真实联网反馈。[预告 v4](docs/CODEX_FORECAST_V4.zh-CN.md)。验证与设备状态见[本版说明](docs/releases/v0.1.0-test.30.zh-CN.md)。空白板首次安装、另一台 Mac 首次启动和长期断连仍待验证。
+test.31 累计保留已确认布局与菜单稳定性，完善逐轮预告收尾、配网事务及[首次使用流程](docs/FIRST_USE_FLOW.zh-CN.md)。账户回升、本人确认、官方完成和本地显示到期分别记录；新网络失败保留原设置。验证边界见[本版说明](docs/releases/v0.1.0-test.31.zh-CN.md)。空白板、另一台新 Mac 与长期断连仍待验证。
 
-开发者下载 [InkSight-Source.zip](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.30/InkSight-Source.zip)，它不是安装器；另见[贡献指南](CONTRIBUTING.md)、[源码安装](docs/FIRST_USE.zh-CN.md)与[文档目录](docs/README.md)。
+开发者下载 [InkSight-Source.zip](https://github.com/NuoYe-CCnC/InkSight-GLHF/releases/download/v0.1.0-test.31/InkSight-Source.zip)，它不是安装器；另见[贡献指南](CONTRIBUTING.md)、[源码安装](docs/FIRST_USE.zh-CN.md)与[文档目录](docs/README.md)。
 
 自有代码及四条发行寄语按 [`GPL-3.0-only`](LICENSE) 提供。第三方代码、字体、新闻与服务遵循各自条款；MiSans 原始字体和生成字库不随仓库、App 源模板或源码 ZIP 分发。图片为渲染输出，不含可提取的字体文件。见[许可范围](LICENSE-SCOPE.md)、[第三方通知](THIRD_PARTY_NOTICES.md)、[图片来源](docs/images/README.md)和[SBOM](SBOM.json)。
 

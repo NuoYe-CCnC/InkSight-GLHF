@@ -3,6 +3,7 @@
 #include "storage.h"
 #include "network.h"
 #include "network_diag.h"
+#include "portal_wifi_transaction.h"
 #include <esp_wifi.h>
 
 #include <WiFi.h>
@@ -163,6 +164,24 @@ static bool connectPortalWiFi(const String &ssid, const String &pass) {
     return false;
 }
 
+struct PortalWiFiOperations {
+    bool canSave(const String &ssid) {
+        for (int i=0;i<getWiFiCount();++i) { String name,ignored;if(getWiFiAt(i,name,ignored) && name==ssid)return true; }
+        return getWiFiCount()<MAX_WIFI_NETWORKS;
+    }
+    bool connect(const String &ssid,const String &pass) { return connectPortalWiFi(ssid,pass); }
+    bool save(const String &ssid,const String &pass) { return addWiFiConfig(ssid,pass); }
+    void saveServer(const String &server) { saveServerUrl(server); }
+};
+static bool connectAndCommitPortalWiFi(const String &ssid,const String &pass,const String &server) {
+    PortalWiFiOperations operations;
+    const auto result=portalWiFiTransaction(operations,ssid,pass,server);
+    if(result==PortalWiFiResult::Saved)return true;
+    if(result==PortalWiFiResult::Full)lastWifiError="LIST_FULL";
+    if(result==PortalWiFiResult::SaveFailed) {lastWifiError="SAVE_FAILED";WiFi.disconnect();wifiConnected=false;}
+    return false;
+}
+
 static void sendPortalConnectSuccess() {
     String pairCode = generatePairCode();
     savePendingPairCode(pairCode);
@@ -277,12 +296,13 @@ void startCaptivePortal() {
     // ── Route: WiFi connection status ──────────────────────────
     webServer.on("/status", HTTP_GET, []() {
         String json = "{\"state\":\"";
-        if (WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP()!=0) {
-            json += "connected\",\"ip\":\"" + WiFi.localIP().toString() + "\"";
+        // Latest attempt failure wins over an older still-live connection.
+        if (lastWifiError.length() > 0) {
+            json += "failed\",\"error\":\"" + lastWifiError + "\"";
         } else if (wifiConnecting) {
             json += "connecting\"";
-        } else if (lastWifiError.length() > 0) {
-            json += "failed\",\"error\":\"" + lastWifiError + "\"";
+        } else if (WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP()!=0) {
+            json += "connected\",\"ip_acquired\":true,\"data_verified\":false";
         } else {
             json += "idle\"";
         }
@@ -298,8 +318,8 @@ void startCaptivePortal() {
         String serverUrl = sanitizeInput(webServer.arg("server"), PORTAL_MAX_URL);
 
         Serial.printf("\n--- /save_wifi Request ---\n");
-        Serial.printf("SSID: %s\n", ssid.c_str());
-        Serial.printf("Server: %s\n", serverUrl.c_str());
+        Serial.println("Wi-Fi configuration attempt (credentials not logged)");
+
 
         if (ssid.length() == 0) {
             Serial.println("Error: SSID empty");
@@ -317,16 +337,16 @@ void startCaptivePortal() {
             while (serverUrl.endsWith("/")) {
                 serverUrl = serverUrl.substring(0, serverUrl.length() - 1);
             }
-            saveServerUrl(serverUrl);
-            Serial.printf("Server URL saved: %s\n", serverUrl.c_str());
+            // Staged only: commit after association, IP and Wi-Fi save.
         }
 
-        if (connectPortalWiFi(ssid, pass)) {
-            saveWiFiConfig(ssid, pass);
+        if (connectAndCommitPortalWiFi(ssid, pass, serverUrl)) {
             sendPortalConnectSuccess();
         } else {
             String msg;
-            if (lastWifiError == "NO_SSID")    msg = "暂未发现该网络；请核对名称及2.4GHz广播";
+            if (lastWifiError == "LIST_FULL") msg = "网络列表已满，请先删除不用的网络；原设置保持不变";
+            else if (lastWifiError == "SAVE_FAILED") msg = "网络未能保存，原服务器与备用网络保持不变";
+            else if (lastWifiError == "NO_SSID")    msg = "暂未发现该网络；请核对名称及2.4GHz广播";
             else if (lastWifiError == "AUTH_FAIL") msg = "认证或关联失败；请核对网络和密码";
             else                                   msg = "连接超时，请重试";
             
@@ -343,8 +363,8 @@ void startCaptivePortal() {
         webServer.sendHeader("Access-Control-Allow-Origin", "*");
 
         Serial.printf("\n--- /connect_saved Request ---\n");
-        Serial.printf("SSID: %s\n", ssid.c_str());
-        Serial.printf("Server: %s\n", serverUrl.c_str());
+        Serial.println("Wi-Fi configuration attempt (credentials not logged)");
+
 
         if (ssid.length() == 0) {
             webServer.send(200, "application/json", "{\"ok\":false,\"msg\":\"SSID empty\"}");
@@ -367,18 +387,15 @@ void startCaptivePortal() {
             while (serverUrl.endsWith("/")) {
                 serverUrl = serverUrl.substring(0, serverUrl.length() - 1);
             }
-            saveServerUrl(serverUrl);
-            Serial.printf("Server URL saved: %s\n", serverUrl.c_str());
+            // Staged only: commit after association, IP and Wi-Fi save.
         }
 
-        if (connectPortalWiFi(ssid, pass)) {
-            // Re-saving an existing SSID promotes it to slot 0.
-            addWiFiConfig(ssid, pass);
+        if (connectAndCommitPortalWiFi(ssid, pass, serverUrl)) {
             sendPortalConnectSuccess();
         } else {
             Serial.println("[PORTAL] Saved network connect failed");
             webServer.send(200, "application/json",
-                           "{\"ok\":false,\"msg\":\"SAVED_CONNECT_FAILED\",\"list\":" + buildWiFiListJson() + "}");
+                           "{\"ok\":false,\"msg\":\"连接未完成，已保留原设置；请核对2.4GHz网络及密码\",\"list\":" + buildWiFiListJson() + "}");
         }
     });
 
