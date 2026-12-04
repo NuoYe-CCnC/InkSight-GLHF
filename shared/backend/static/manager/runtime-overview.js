@@ -31,6 +31,8 @@
       fact(facts,'上次发布失败',`${({cloud_directory:'云端目录访问',upload:'上传',readback:'云端回读',local_payload:'本机内容准备'})[connection.cloud_failure_stage]||'阶段待核对'} · ${reasons[connection.cloud_error_class]||({dns:'域名解析失败',tls:'安全连接失败',transport:'连接失败',readback_mismatch:'回读内容不一致',payload_unavailable:'尚无可用内容'})[connection.cloud_error_class]||'操作未完成'} · ${when(connection.last_cloud_failure_at)}`);
     }
     fact(facts,'Apple续期查询权限',`${({trusted:'最近报告已授权',not_granted:'未授权，仅影响Apple续期查询',unknown:'尚无近期授权报告'})[permissions.accessibility]||'未知'} · ${when(permissions.reported_at)}`);
+    const usage=data.today_tokens||{};
+    fact(facts,'今日 DeepSeek Token',`${usage.tokens==null?'未知':String(usage.tokens)+(usage.complete?'':'+')} · ${usage.date||'日期未知'}（北京时间）${Number(usage.unknown_calls)>0?'；'+usage.unknown_calls+'次请求未取得用量，统计不完整':''}`);
     renderNetwork(latest?.network_evidence,connection);
 
     document.getElementById('runtimeFeedback').textContent=`本机状态读取于 ${when(data.as_of)}`;
@@ -74,6 +76,7 @@
 
   function renderNetwork(evidence,connection){
     const root=document.getElementById('networkEvidence');if(!root)return;root.replaceChildren();
+    const help=node('details');help.append(node('summary','设备不更新怎么办'),node('p','先比较最近成功取数和云端回读时间，再检查发布服务是否暂停或停更。仅回执陈旧时，设备当前状态未知；有可信失败记录再按阶段检查。需要分享时，可在下方手动预览并导出脱敏诊断，不会自动上传。','fine'));root.append(help);
     const advice=node('p',connection.publisher_state==='paused'?'可从 Is 恢复发布；此状态不能说明设备Wi-Fi情况。':connection.publisher_state==='cloud_failure'?'请核对已应用的WebDAV配置和Mac网络；不要仅凭此项修改设备Wi-Fi。':connection.publisher_state==='local_payload_failure'?'请检查本机内容与后台状态；这不是设备联网失败的证据。':connection.publisher_state==='stale_record'?'请确认Mac唤醒且Is后台仍在运行；无法据此认定设备断网。':connection.device_state==='reported_failure'?'可查看下方设备记录，并核对2.4GHz网络；原因码不能单独判定密码错误。':'设备离线或睡眠时无法实时上报；回执陈旧不等于已知网络故障。','fine');root.append(advice);
     root.append(node('p','辅助功能仅用于 Apple 续期只读查询，配置、用量采集和发布无需此权限。ad-hoc 更新签名变化时可能需要重新授权；请只为最终正式 App 操作。','fine'));
     const box=node('details');box.append(node('summary','最近设备网络记录（脱敏）'));

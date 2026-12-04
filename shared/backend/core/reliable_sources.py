@@ -205,7 +205,7 @@ def _deepseek_today() -> dict:
         from .deepseek_token_tracker import snapshot
         return snapshot()
     except Exception:  # noqa: BLE001
-        return {"tokens": 0, "complete": False, "source": "unavailable"}
+        return {"tokens": None, "complete": False, "source": "unavailable"}
 
 
 def refresh_deepseek() -> dict:

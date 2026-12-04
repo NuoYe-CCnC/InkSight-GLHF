@@ -285,7 +285,11 @@
         60,
         120,
         300
-      ]
+      ],
+      "recent_success_first": true,
+      "failure_cooldown_seconds": 300,
+      "failure_cooldown_threshold": 2,
+      "rediscovery_rounds": 5
     },
     "calendar_overrides": {
       "manual_workdays": [],

@@ -423,7 +423,13 @@ def reserve_usage_activity(max_cost_cny: float) -> bool:
         return False
 
 
-def settle_usage(usage: dict) -> dict:
+def begin_usage_call():
+    from .deepseek_token_tracker import start_call
+    context=_USAGE_ACTIVITY_CONTEXT.get() or {}
+    return start_call(source='news',call_id=context.get('call_id') or None)
+
+
+def settle_usage(usage: dict, *, call_id=None) -> dict:
     """按实际 token 用量结算（当前时段单价）；返回花费(元)。"""
     pin = _PRICE_PEAK_IN if _is_peak_now() else _PRICE_OFF_IN
     pout = _PRICE_PEAK_OUT if _is_peak_now() else _PRICE_OFF_OUT
@@ -433,7 +439,7 @@ def settle_usage(usage: dict) -> dict:
     budget.settle(cost, release=estimate_max_cost_cny())
     try:
         from .deepseek_token_tracker import record_usage
-        record_usage(usage, source="news")
+        record_usage(usage, source="news",call_id=call_id)
     except Exception:  # noqa: BLE001
         logger.debug("DeepSeek token accounting skipped")
     context = _USAGE_ACTIVITY_CONTEXT.get()
@@ -479,6 +485,7 @@ def _call_deepseek(cands: list[dict], current: list | None) -> dict:
         data=json.dumps(body).encode("utf-8"),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
                  "User-Agent": "inksight-news-brief/1.0"})
+    token_call_id=begin_usage_call()
     try:
         with urllib.request.urlopen(req, timeout=90) as r:
             data = json.loads(r.read().decode("utf-8"))
@@ -491,7 +498,7 @@ def _call_deepseek(cands: list[dict], current: list | None) -> dict:
         budget.settle(estimate_max_cost_cny())
         return {"ok": False, "note": note}
     usage = data.get("usage") or {}
-    bill = settle_usage(usage)
+    bill = settle_usage(usage,call_id=token_call_id)
     choice = (data.get("choices") or [{}])[0]
     if choice.get("finish_reason") == "length":
         return {"ok": False, "truncated_output": True, "usage": usage, "bill": bill,

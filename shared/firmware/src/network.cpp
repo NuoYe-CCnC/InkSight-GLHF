@@ -5,6 +5,12 @@
 #include "audio.h"
 #include "network_diag.h"
 #include "network_evidence.h"
+#include "network_selection.h"
+#include <mbedtls/sha256.h>
+#include <esp_system.h>
+#ifdef ENABLE_STRUCTURED
+#include "structured_display.h"
+#endif
 #include <esp_wifi.h>
 #include <esp_timer.h>
 
@@ -33,6 +39,26 @@ bool g_userAborted = false;
 bool g_suppressAbortCheck = false;
 static NetworkFailureStage g_networkFailureStage = NetworkFailureStage::None;
 static unsigned long g_networkRoundStartedAt = 0;
+RTC_DATA_ATTR static NetworkSelection networkSelection={};
+static bool networkSelectionInitialized=false;
+
+static void prepareNetworkSelection(int count) {
+    uint8_t fingerprint[32];mbedtls_sha256_context hash;mbedtls_sha256_init(&hash);mbedtls_sha256_starts_ret(&hash,0);
+    for(int i=0;i<count;++i){String ssid,pass;if(!getWiFiAt(i,ssid,pass))continue;
+        for(const String *value:{&ssid,&pass}) {uint32_t length=value->length();mbedtls_sha256_update_ret(&hash,(uint8_t*)&length,sizeof(length));mbedtls_sha256_update_ret(&hash,(const uint8_t*)value->c_str(),length);}}
+    mbedtls_sha256_finish_ret(&hash,fingerprint);mbedtls_sha256_free(&hash);
+    bool on=true;unsigned seconds=300,threshold=2,probe=5;
+#ifdef ENABLE_STRUCTURED
+    JsonDocument cached;
+    if(structuredLoadCachedDocument(cached)) {
+        JsonObjectConst p=cached["screen"]["device_policy"]["network"].as<JsonObjectConst>();
+        on=p["recent_success_first"]|true;seconds=p["failure_cooldown_seconds"]|300;
+        threshold=p["failure_cooldown_threshold"]|2;probe=p["rediscovery_rounds"]|5;
+    }
+#endif
+    bool cold=!networkSelectionInitialized && esp_reset_reason()!=ESP_RST_DEEPSLEEP;
+    networkSelection.configure(fingerprint,count,on,seconds,threshold,probe,cold);networkSelectionInitialized=true;
+}
 // Bounded RTC history survives deep sleep, never stores SSID/IP/credentials.
 RTC_DATA_ATTR static uint32_t networkHistoryMagic = 0;
 RTC_DATA_ATTR static int64_t networkLastFetchAt = 0;
@@ -194,6 +220,7 @@ bool connectWiFi() {
 
     // Scan once for observability. Hidden SSIDs are still attempted.
     int count = getWiFiCount();
+    prepareNetworkSelection(count);
     bool visible[MAX_WIFI_NETWORKS] = {false, false, false, false, false};
     bool scanKnown = false;
     WiFi.mode(WIFI_STA);
@@ -246,20 +273,22 @@ bool connectWiFi() {
         if (!tryAssociate(cfgSSID, cfgPass, WIFI_CONNECT_ATTEMPT_MS, scanKnown, false, -1)) return false;
     } else {
         bool associated = false;
+        int ordered[MAX_WIFI_NETWORKS];networkSelection.order(ordered,(uint32_t)networkKnownTime());
         int tries = min(count, 1 + WIFI_MAX_FALLBACK_TRIES);
         for (int i = 0; i < tries; i++) {
+            int slot=ordered[i];
             String ssid, pass;
-            if (!getWiFiAt(i, ssid, pass)) continue;
+            if (!getWiFiAt(slot, ssid, pass)) continue;
             if (g_userAborted) return false;
             unsigned long elapsed = millis() - g_networkRoundStartedAt;
             if (elapsed >= (unsigned long)WIFI_CONNECT_ROUND_MS) {
                 markNetworkFailure(NetworkFailureStage::Association, "round-limit");
                 break;
             }
-            unsigned long remaining = (unsigned long)WIFI_CONNECT_ROUND_MS - elapsed;
-            unsigned long attemptLimit = min((unsigned long)WIFI_CONNECT_ATTEMPT_MS, remaining);
+            unsigned long attemptLimit = NetworkSelection::attemptBudget(elapsed,WIFI_CONNECT_ROUND_MS,WIFI_CONNECT_ATTEMPT_MS);
             Serial.printf("[WIFI] Trying network %d/%d (bounded total=%d)\n", i + 1, tries, count);
-            if (tryAssociate(ssid, pass, attemptLimit, scanKnown, visible[i], i)) {
+            if (tryAssociate(ssid, pass, attemptLimit, scanKnown, visible[slot], slot)) {
+                networkSelection.result(slot,true,(uint32_t)networkKnownTime());
                 // Promote the connected network to primary so cfgSSID/cfgPass
                 // reflect this connection only; saved preference order is unchanged.
                 cfgSSID = ssid;
@@ -268,6 +297,7 @@ bool connectWiFi() {
                 break;
             }
             if (g_userAborted) return false;
+            networkSelection.result(slot,false,(uint32_t)networkKnownTime());
         }
         if (!associated) {
             networkDiagSnapshot("bounded-round-failed");

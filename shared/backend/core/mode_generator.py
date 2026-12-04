@@ -194,12 +194,6 @@ async def _call_llm_with_messages(
 
     finish_reason = response.choices[0].finish_reason
     usage = response.usage
-    if provider == "deepseek":
-        try:
-            from .deepseek_token_tracker import record_usage
-            record_usage(usage, source="mode-generator")
-        except Exception:  # noqa: BLE001
-            logger.debug("DeepSeek token accounting skipped")
     logger.info(
         f"[MODE_GEN] {provider}/{model} tokens={usage.total_tokens}, "
         f"finish={finish_reason}"

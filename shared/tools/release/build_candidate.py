@@ -22,6 +22,10 @@ ROOT_FILES = (
     "requirements-esptool-py311-macos-arm64.lock",
 )
 EXACT_FILES = (
+    "shared/backend/tests/test_token_ledger33.py", "shared/backend/tests/test_network_selection33.py",
+    "shared/backend/tests/network_selection33.cpp",
+    "docs/TOKENS_AND_NETWORK.zh-CN.md",
+    "docs/releases/v0.1.0-test.33.zh-CN.md", "docs/releases/v0.1.0-test.33.en.md",
     "docs/releases/v0.1.0-test.32.zh-CN.md", "docs/releases/v0.1.0-test.32.en.md",
     "docs/DIAGNOSTICS.zh-CN.md", "docs/DIAGNOSTICS.en.md",
     "shared/backend/tests/test_network_evidence32.py", "shared/backend/tests/test_diagnostic_summary32.py",

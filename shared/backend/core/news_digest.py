@@ -480,6 +480,7 @@ def _call_digest(cands: list[dict], period: str, hint: str | None = None) -> dic
     if not brief.authorize_model_send():
         return {"ok":False,"budget_exhausted":True,"note":"max-model-calls"}
     brief.reserve_usage_activity(brief.estimate_max_cost_cny())
+    token_call_id=brief.begin_usage_call()
     try:
         with urllib.request.urlopen(req, timeout=90) as r:
             data = json.loads(r.read().decode("utf-8"))
@@ -491,7 +492,7 @@ def _call_digest(cands: list[dict], period: str, hint: str | None = None) -> dic
         return {"ok": False, "failure_kind": "temporary_failure",
                 "note": type(e).__name__}
     usage = data.get("usage") or {}
-    brief.settle_usage(usage)
+    brief.settle_usage(usage,call_id=token_call_id)
     choice = (data.get("choices") or [{}])[0]
     if choice.get("finish_reason") == "length":
         return {"ok": False, "truncated_output": True, "usage": usage,

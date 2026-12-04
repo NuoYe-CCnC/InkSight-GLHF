@@ -193,6 +193,10 @@ def snapshot():
     version_dir=Path(__file__).resolve().parents[4]
     result['migration']=migration_projection(_read(version_dir/'migration.json')) if re.fullmatch(r'v\d{1,3}\.\d{1,3}\.\d{1,3}(?:-test\.\d{1,4})?',version_dir.name) else {'state':'unknown'}
     result['connection']=connection_projection(cloud,result['device'],service,now)
+    from .deepseek_token_tracker import snapshot as token_snapshot
+    tokens=token_snapshot(at=now)
+    result['today_tokens']={k:tokens.get(k) for k in ('date','tokens','known_tokens','actual_tokens','inferred_tokens','complete','unknown_calls','source')}
+    result['today_tokens']['timezone']='Asia/Shanghai'
     apple=_read(state_store.state_path('apple_subscription.json'));permission_at=stamp(apple.get('permission_reported_at'))
     result['permissions']={'accessibility':'unknown' if not permission_at or not 0<=now-permission_at<=120 else 'trusted' if apple.get('accessibility_trusted') is True else 'not_granted' if apple.get('accessibility_trusted') is False else 'unknown','reported_at':permission_at,'required_for':'apple_subscription_read_only','configuration_requires_accessibility':False}
     for name, load in [('news', news_schedule.news_publication_snapshot), ('gold', gold_feed.status), ('announcements', codex_announcements.diagnostics)]:

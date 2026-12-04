@@ -193,6 +193,8 @@ def process(s,cfg,now,live_clock,caller,api):
     s['attempts']=(s.get('attempts',[])+[attempt])[-120:]
     from .deepseek_activity import reserve_automatic_call,settle_automatic_call,cancel_automatic_call
     reserve_automatic_call('announcements|'+q['event_key'],call_id,0.03,now=int(now));_save(s,api)
+    from .deepseek_token_tracker import start_call
+    start_call(source='announcements',call_id=call_id,at=now)
     stage='transport';started=time.monotonic();content=None
     try:
         response=(caller or api._call)(messages,key);finished=time.time() if live_clock else now
@@ -202,7 +204,7 @@ def process(s,cfg,now,live_clock,caller,api):
         if not isinstance(usage,dict) or any(type(usage.get(k)) is not int or usage[k]<0 for k in ('prompt_tokens','completion_tokens')):raise ValueError('missing_actual_usage')
         bill=api._cost(usage,now)
         from .deepseek_token_tracker import record_usage
-        record_usage(usage,source='announcements',at=finished);settle_automatic_call(call_id,bill['cost_cny'],now=int(finished))
+        record_usage(usage,source='announcements',at=finished,call_id=call_id);settle_automatic_call(call_id,bill['cost_cny'],now=int(finished))
         s['usage']=(s.get('usage',[])+[dict(at=finished,call_started_at=now,call_id=call_id,event_id=q['event_key'],focus_post_id=q['post_id'],context_version=q['hash'],model_requested='deepseek-flash',model_returned=str(response.get('model') or '')[:80],thinking_requested='disabled',input_message_bytes=attempt['input_message_bytes'],usage=usage,**bill)])[-120:]
         stage='response_choices';choices=response.get('choices')
         if not isinstance(choices,list) or not choices or not isinstance(choices[0],dict):raise ValueError('invalid_model_choices')

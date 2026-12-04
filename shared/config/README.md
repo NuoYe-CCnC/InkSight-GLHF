@@ -100,3 +100,6 @@ v1 公共配置和秘密文件仍可读取：加载器只在内存中升级为 v
 - 旧 GoldAPI/多令牌/国内金价方案已废弃，只保留字段和历史文档供迁移审计；运行时没有回退路径。
 
 重置预告名单、补查和来源设置见 [v3 配置说明](../../docs/CODEX_FORECAST_V3.zh-CN.md)。活动文件和旧手动配置均有对应示例；新总开关默认关闭，迁移保留已有选择。
+
+
+网络独立策略位于 inksight_config.json 的 device_policy.network，默认 recent_success_first=true，可关闭；冷却300秒、连续2次失败、每5轮重探。保存网络顺序不变；详见 ../../docs/TOKENS_AND_NETWORK.zh-CN.md。今日Token用北京时间发送日，缺usage显示未知或不完整，不从费用补造准确用量。

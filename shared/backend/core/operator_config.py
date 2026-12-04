@@ -217,6 +217,10 @@ DEFAULT_CONFIG = {
             "servers": ["ntp.aliyun.com", "pool.ntp.org"],
         },
         "network": {
+            "recent_success_first": True,
+            "failure_cooldown_seconds": 300,
+            "failure_cooldown_threshold": 2,
+            "rediscovery_rounds": 5,
             "association_timeout_ms": 9000,
             "connect_round_budget_ms": 25000,
             "fetch_round_budget_ms": 60000,
@@ -362,7 +366,9 @@ _CONFIG_ALLOWED = {
                         "minimum_ai_hold_seconds": None, "active_idle_seconds": None,
                         "light_idle_seconds": None, "night_behavior": None},
         "time_sync": {"enabled": None, "interval_seconds": None, "servers": None},
-        "network": {"association_timeout_ms": None, "connect_round_budget_ms": None,
+        "network": {"recent_success_first": None,"failure_cooldown_seconds": None,
+                    "failure_cooldown_threshold": None,"rediscovery_rounds": None,
+                    "association_timeout_ms": None, "connect_round_budget_ms": None,
                     "fetch_round_budget_ms": None, "http_timeout_ms": None,
                     "fallback_tries": None, "retry_backoff_seconds": None},
         "calendar_overrides": {"manual_workdays": None, "manual_holidays": None},
@@ -937,6 +943,9 @@ def validate_config(config: dict) -> list[str]:
                            minimum=0 if key == "fallback_tries" else 1,
                            maximum=300000, integer=True)
         backoff = net.get("retry_backoff_seconds")
+        if type(net.get('recent_success_first')) is not bool:errors.append('device_policy.network.recent_success_first: expected true or false')
+        for key,low,high in [('failure_cooldown_seconds',30,1800),('failure_cooldown_threshold',1,5),('rediscovery_rounds',2,20)]:
+            _finite_number(net.get(key),f'device_policy.network.{key}',errors,minimum=low,maximum=high,integer=True)
         if not isinstance(backoff, list) or not backoff:
             errors.append("device_policy.network.retry_backoff_seconds: expected non-empty list")
         elif (any(isinstance(value, bool) or not isinstance(value, int) or value <= 0 for value in backoff)

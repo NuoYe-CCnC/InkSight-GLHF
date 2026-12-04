@@ -2007,7 +2007,7 @@ async def _generate_ai_usage_content(fallback: dict, **kwargs) -> dict:
             from .deepseek_token_tracker import snapshot as _token_snapshot
             _dst = _token_snapshot()
         except Exception:  # noqa: BLE001
-            _dst = {"tokens": 0, "complete": False, "source": "unavailable"}
+            _dst = {"tokens": None, "complete": False, "source": "unavailable"}
         result["feed_ai"].update({
             "deepseek_today_tokens": _dst.get("tokens"),
             "deepseek_today_tokens_complete": _dst.get("complete", False),

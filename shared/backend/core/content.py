@@ -317,7 +317,11 @@ def _get_client(
     model_config = config["models"].get(model, {"max_tokens": 120})
     max_tokens = model_config["max_tokens"]
 
-    return AsyncOpenAI(api_key=api_key, base_url=resolved_base_url), max_tokens
+    kwargs={}
+    if provider == 'deepseek':
+        from .deepseek_token_tracker import sdk_request_hook,sdk_response_hook
+        kwargs['http_client']=httpx.AsyncClient(event_hooks={'request':[sdk_request_hook],'response':[sdk_response_hook]})
+    return AsyncOpenAI(api_key=api_key, base_url=resolved_base_url, **kwargs), max_tokens
 
 
 class LLMClient:
@@ -361,12 +365,6 @@ class LLMClient:
         text = response.choices[0].message.content.strip()
         finish_reason = response.choices[0].finish_reason
         usage = response.usage
-        if self.provider == "deepseek":
-            try:
-                from .deepseek_token_tracker import record_usage
-                record_usage(usage, source="content")
-            except Exception:  # noqa: BLE001
-                logger.debug("DeepSeek token accounting skipped")
         logger.info(
             f"[LLM] {self.provider}/{self.model} tokens={usage.total_tokens}, finish={finish_reason}"
         )
@@ -420,12 +418,6 @@ async def _call_llm(
 
     finish_reason = response.choices[0].finish_reason
     usage = response.usage
-    if provider == "deepseek":
-        try:
-            from .deepseek_token_tracker import record_usage
-            record_usage(usage, source="content")
-        except Exception:  # noqa: BLE001
-            logger.debug("DeepSeek token accounting skipped")
     logger.info(
         f"[LLM] {provider}/{model} tokens={usage.total_tokens}, finish={finish_reason}"
     )
@@ -483,12 +475,6 @@ async def call_llm(
     text = response.choices[0].message.content.strip()
 
     usage = response.usage
-    if llm_provider == "deepseek":
-        try:
-            from .deepseek_token_tracker import record_usage
-            record_usage(usage, source="content")
-        except Exception:  # noqa: BLE001
-            logger.debug("DeepSeek token accounting skipped")
     logger.info(f"[LLM] {llm_provider}/{llm_model} tokens={usage.total_tokens}")
 
     return text

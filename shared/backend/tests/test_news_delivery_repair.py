@@ -19,7 +19,7 @@ def env(tmp_path,monkeypatch):
     monkeypatch.setattr(s,'_collect_if_due',lambda *a:None)
     monkeypatch.setattr(b,'_env_key',lambda:'offline-test-key')
     monkeypatch.setattr(b,'reserve_usage_activity',lambda *a:None)
-    monkeypatch.setattr(b,'settle_usage',lambda *a:None)
+    monkeypatch.setattr(b,'settle_usage',lambda *a,**kwargs:None)
     monkeypatch.setattr(s.budget,'reserve',lambda *a,**k:None)
     monkeypatch.setattr(s.budget,'settle',lambda *a,**k:None)
     fonts=Path.home()/'Library/Application Support/InkSight-GLHF/versions/v0.1.0-test.21/source/shared/firmware/src/fonts_gen'
