@@ -21,7 +21,7 @@ STATE_FILE = state_store.state_path("host_recovery_state.json")
 EVENT_COOLDOWN_S = 15 * 60
 _KEEP = 96
 _BJ = timezone(timedelta(hours=8))
-_REASONS = {"service-start", "host-wake"}
+_REASONS = {"service-start", "host-wake", "network-restored"}
 
 
 def configure_state_file(path) -> None:
@@ -40,7 +40,7 @@ def _reserve(reason: str, now: float) -> tuple[bool, str]:
         if value.get("schema") != 1:
             raise state_store.StateStoreError("host recovery state schema mismatch")
         last = float(value.get("last_event_at") or 0)
-        if 0 <= now - last < EVENT_COOLDOWN_S:
+        if 0 <= now - last < (60 if reason == "network-restored" else EVENT_COOLDOWN_S) and (reason != "network-restored" or value.get("last_reason") == reason):
             return False
         value["last_event_at"] = now
         value["last_reason"] = reason
@@ -69,6 +69,9 @@ def recover(reason: str, *, now: float | None = None) -> dict:
     if reason not in _REASONS:
         raise ValueError("unsupported host recovery reason")
     current = float(time.time() if now is None else now)
+    from . import host_network
+    if host_network.snapshot(now=current).get("offline"):
+        return {"ok": False, "deferred": True, "reason": "offline", "next_action": "network_restore_or_schedule"}
     try:
         reserved, event_id = _reserve(reason, current)
     except state_store.StateStoreError as exc:

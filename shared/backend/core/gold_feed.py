@@ -413,6 +413,9 @@ def refresh(force: bool = False, *, reason: str = "scheduled",
             request_id: str | None = None, now: float | None = None) -> dict:
     """One bounded XAUS request, shared by cron, host recovery and device wake."""
     t = float(now if now is not None else time.time())
+    from . import host_network
+    if host_network.snapshot(now=t).get("offline"):
+        return {"ok":False, "deferred":True, "error_class":"offline", "item":cached(now=t), "status":effective_cache_status(now=t)}
     logical_id = str(request_id or "")[:96]
     with state_store.file_lock(STATE_FILE, operation="xaus-gold-refresh"):
         state = _load_state()

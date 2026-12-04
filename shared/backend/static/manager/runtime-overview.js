@@ -32,6 +32,11 @@
     }
     fact(facts,'Apple续期查询权限',`${({trusted:'最近报告已授权',not_granted:'未授权，仅影响Apple续期查询',unknown:'尚无近期授权报告'})[permissions.accessibility]||'未知'} · ${when(permissions.reported_at)}`);
     const usage=data.today_tokens||{};
+    fact(facts,'API 原始 usage 已记录',`${usage.actual_tokens??'未知'} Token；仅已返回用量的请求，不代表供应商账单完整`);
+    fact(facts,'余额变化估算',`${usage.inferred_tokens??'未知'} Token；按现有价格/时段估算，非精确 usage`);
+    fact(facts,'主显示口径','取已记录 usage 与余额估算两者较高值；缺失请求保留不完整标记，按北京时间发送日归属；旧汇总保留原归属日');
+    const recovery=data.host_recovery||{};
+    fact(facts,'主机网络依据',`${recovery.network?.offline?'系统近期报告无可用网络，内容任务暂缓':'未确认离线，按原日程和有界重试执行'}；系统路径可用不等于远程服务正常`);
     fact(facts,'今日 DeepSeek Token',`${usage.tokens==null?'未知':String(usage.tokens)+(usage.complete?'':'+')} · ${usage.date||'日期未知'}（北京时间）${Number(usage.unknown_calls)>0?'；'+usage.unknown_calls+'次请求未取得用量，统计不完整':''}`);
     renderNetwork(latest?.network_evidence,connection);
 
@@ -41,6 +46,13 @@
       card.append(node('h3',title),node('p',labels[item.result]||'状态待核对','runtime-result'));
       const detail=node('dl',undefined,'details');fact(detail,'来源数据时间',when(item.source_at));fact(detail,'最近检查',when(item.checked_at));
       if(item.generated_at)fact(detail,'内容生成时间',when(item.generated_at));
+      if(item.resolution_rule)fact(detail,'已恢复前的原因',reasons[item.resolution_rule]||'先前生成或终检未通过；现已发布，本项是历史原因');
+      if(item.transport_class)fact(detail,'请求失败类别',({dns:'域名解析',tls:'安全连接',timeout:'超时',transport:'连接失败',transport_unknown:'运输失败，旧记录未明确底层原因'})[item.transport_class]||'未知');
+      if(key==='news') {
+        fact(detail,'现保留内容',`${item.content_date||'日期未知'} · ${item.content_issue||'刊次未知'}；检查/上传不会改变刊期`);
+        fact(detail,'下一次恢复',item.recovery?.state==='waiting_network'?'等待网络恢复；仍沿用本期调用预算':item.retry?.next_at?`${when(item.retry.next_at)} 后按当期窗口检查`:'原日程检查最新应出刊期；不补发全部旧刊');
+        if(item.source_recovery)fact(detail,'无模型补刊',item.source_recovery.state==='published'?'已用通过终检的来源原文补刊':'无合格来源，保留旧期；不重新分配模型次数');
+      }
       if(key==='announcements'){fact(detail,'最近查询成功',when(item.success_at));fact(detail,'发布与接收',labels[item.publication]||'未知');}
       card.append(detail);
       const failure=node('details');failure.append(node('summary','查看状态原因'));

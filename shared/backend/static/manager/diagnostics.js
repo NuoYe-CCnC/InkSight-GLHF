@@ -10,3 +10,6 @@
  });
  save.addEventListener('click',()=>{if(preview===null)return;const url=URL.createObjectURL(new Blob([preview+'\n'],{type:'application/json;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='InkSight-diagnostic.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);feedback.textContent='已导出刚才预览的 JSON；文件未自动发送。';});
 })();
+
+// Prefill only a syntactically validated public App version. No user/device data.
+document.addEventListener('inksight:loaded',()=>{const v=overview?.runtime?.native?.version;if(typeof v!=='string'||!/^v\d+\.\d+\.\d+-test\.\d+$/.test(v))return;document.querySelectorAll('a[href^="https://github.com/NuoYe-CCnC/InkSight-GLHF/issues/new?"]').forEach(a=>{const u=new URL(a.href);u.searchParams.set('version',v);a.href=u.toString();});});

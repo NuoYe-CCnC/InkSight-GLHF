@@ -1,0 +1,22 @@
+name: 使用求助 / Usage help
+description: 配置、停更或升级疑问 / Configuration, stale data or upgrade questions
+title: "[Help] "
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: 请先查看停更与升级说明。不要提交配置、原始日志、密码、API key、网络名/地址、账号或设备标识。诊断须在管理页预览后自行附上，不会自动上传。
+  - type: input
+    id: version
+    attributes: {label: App 版本 / Version, placeholder: v0.1.0-test.34}
+    validations: {required: true}
+  - type: input
+    id: hardware
+    attributes: {label: 硬件型号与固件版本 / Hardware and firmware, description: 仅型号与版本，不填设备唯一标识}
+  - type: textarea
+    id: question
+    attributes: {label: 遇到的问题与已尝试操作 / Question and attempts}
+    validations: {required: true}
+  - type: textarea
+    id: diagnostic
+    attributes: {label: 可选脱敏诊断 / Optional redacted diagnostic, description: 先预览 → 导出同份 JSON → 自行检查并附上。无需提供密钥。}

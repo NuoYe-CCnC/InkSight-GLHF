@@ -184,7 +184,7 @@ def _validate_config(runtime: Path) -> None:
     tool = runtime / "shared/tools/inksight_config.py"
     if not tool.is_file():
         return  # small test fixtures; public release candidate always contains it
-    result = subprocess.run([sys.executable, str(tool), "validate"], cwd=runtime,
+    result = subprocess.run([sys.executable, "-B", str(tool), "validate"], cwd=runtime,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             timeout=20, check=False)
     if result.returncode != 0:

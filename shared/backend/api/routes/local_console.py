@@ -666,3 +666,17 @@ async def firmware_rollback_status(task_id: str, _user_id: int = Depends(require
 @router.get("/audit")
 async def local_audit(_user_id: int = Depends(require_local_root)):
     return {"ok": True, "events": local_console_audit.recent()}
+
+@router.get('/app-update')
+async def app_update_status(_user_id: int = Depends(require_local_root)):
+    from core import desktop_updates
+    return desktop_updates.status()
+
+@router.post('/app-update/{action}')
+async def app_update_action(action: str, request: Request, _user_id: int = Depends(require_local_root_csrf)):
+    from core import desktop_updates
+    body=await request.json()
+    if not isinstance(body,dict):raise HTTPException(422,'invalid request')
+    try:return desktop_updates.start(action,body.get('version'))
+    except (ValueError, OSError):raise HTTPException(409,'候选尚未准备、版本无效或校验失败；当前运行数据未被覆盖。') from None
+    except RuntimeError:raise HTTPException(409,'已有更新任务进行中，请等待当前任务结果。') from None

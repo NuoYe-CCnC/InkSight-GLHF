@@ -142,6 +142,8 @@ def _save(value: dict) -> None:
         inflight = dict(sorted(inflight.items(),
                                key=lambda item: float((item[1] or {}).get("started_at") or 0))[-16:])
     value["inflight"] = inflight
+    for name in ("source_recovery", "retries"):
+        value[name]=dict(sorted((value.get(name) or {}).items())[-_DONE_KEEP:])
     value.pop("_state_error", None)
     state_store.write_json(_STATE, value)
 
@@ -527,6 +529,7 @@ def _run_one(state: dict, cands: list[dict] | None, period: str, planned: dateti
         language=result.get('language') or {}
         row=dict(at=int(time.time()),issue_key=call_key,attempt=int(state.get('model_calls',{}).get(call_key,0)),
                  rules=str(result.get('note') or 'generation-unavailable')[:500],
+                 transport_class=result.get('transport_class'),
                  fragments=[dict(text=str(f.get('text') or '')[:160],reason=f.get('reason')) for f in language.get('fragments',[])[:8]],
                  evidence_failures=result.get('evidence_failures',[])[:8],
                  rejected_body=str(result.get('body') or result.get('raw') or '')[:1000],
@@ -552,6 +555,8 @@ def _run_one(state: dict, cands: list[dict] | None, period: str, planned: dateti
         sent=False
         def send_gate():
             nonlocal sent
+            from . import host_network
+            if host_network.offline(): return False
             if not _take_model_call(state,call_key,period,call_limit):return False
             sent=True
             context=brief._USAGE_ACTIVITY_CONTEXT.get()
@@ -560,6 +565,7 @@ def _run_one(state: dict, cands: list[dict] | None, period: str, planned: dateti
         activity_context={'automatic':not call_key.startswith('manual|'),'issue_key':call_key,'call_id':''}
         with brief.usage_activity_context(activity_context),brief.model_send_gate(send_gate):
             result,why=_generate(candidates,period,hint,cfg)
+        if not sent and __import__('core.host_network',fromlist=['offline']).offline():return 'deferred:offline'
         if result is not None and result.get('ok'):return publish(result)
         result=result or dict(note=why or 'generation-unavailable')
         diagnose(result)
@@ -606,9 +612,15 @@ def _terminal_outcome(outcome: str) -> bool:
 
 
 def _tick_unlocked(now_dt: datetime | None = None) -> dict:
-    now = now_dt or cal.bj_now()
+    now = _beijing_time(now_dt)
     cfg = _config()
     state = _load()
+    from . import host_network
+    if host_network.offline():
+        state["recovery"] = {"state": "waiting_network", "checked_at": int(time.time()), "next_action": "network_restore_or_next_tick"}
+        _save(state)
+        return {"tick_at": int(time.time()), "latest": {"done": "deferred:offline"}}
+    state["recovery"] = {"state": "checking", "checked_at": int(time.time())}
     rows = _schedules(now, cfg)
     day = now.strftime("%Y-%m-%d")
     workday = cal.is_workday(now)
@@ -671,6 +683,11 @@ def _tick_unlocked(now_dt: datetime | None = None) -> dict:
             old = state["done"].pop(key)
             _log(state, int(time.time()), f"migrated legacy {old} into current window", period)
         attempts = int(state["attempts"].get(key, 0))
+        retry = (state.get("retries") or {}).get(key) or {}
+        retry_at = float(retry.get("next_at") or 0)
+        now_epoch = _beijing_epoch(now)
+        if 0 < retry_at-now_epoch <= 900 and not state["done"].get(key):
+            return {"tick_at": int(time.time()), "latest": {"done": "deferred:backoff", "retry_at": retry_at}}
         if now >= cutoff:
             state["done"][key] = "skip:window"
             _log(state, int(time.time()),
@@ -699,6 +716,11 @@ def _tick_unlocked(now_dt: datetime | None = None) -> dict:
                 finally:
                     state.setdefault("inflight", {}).pop(key, None)
                 state["attempts"][key] = attempts + 1
+                if not _terminal_outcome(outcome):
+                    delay = min(900, 60 * 2 ** min(attempts, 4))
+                    state.setdefault("retries", {})[key] = {"next_at": _beijing_epoch(now)+delay, "outcome": outcome}
+                else:
+                    state.setdefault("retries", {}).pop(key, None)
                 attempt_outcome = outcome
                 issue_limit = _max_model_calls(issue_cfg)
                 if int(state.get("model_calls", {}).get(key, 0)) >= issue_limit:
@@ -710,6 +732,18 @@ def _tick_unlocked(now_dt: datetime | None = None) -> dict:
                 else:
                     _log(state, int(time.time()),
                          "issue remains due within current automatic window", period)
+        if (planned <= now < cutoff and cfg.get("allow_missed_catchup", True)
+                and str(state["done"].get(key) or "").startswith(("skip:keep-old", "skip:max-model-calls"))
+                and not state.setdefault("source_recovery", {}).get(key)):
+            state["source_recovery"][key] = {"at": _beijing_epoch(now), "state": "reserved"}
+            _save(state)
+            _collect_if_due(state, cfg)
+            candidates = brief.build_candidates(source_ids=enabled_source_ids(cfg))
+            detail = {}
+            value = digest.build_local_fallback(candidates, diagnostics=detail)
+            recovered = _publish(state, value, period, planned, now, row.get("label"), cutoff=cutoff) if value else None
+            state["source_recovery"][key] = {"at": _beijing_epoch(now), "state": "published" if recovered == "published" else "no_eligible_sources"}
+            if recovered == "published": state["done"][key] = recovered
         used_cfg = (state.get("issue_configs") or {}).get(key) or cfg
         summary = {"period": period, "title": row.get("label"),
                    "done": state["done"].get(key) or attempt_outcome,

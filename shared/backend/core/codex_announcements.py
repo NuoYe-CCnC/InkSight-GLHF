@@ -707,6 +707,9 @@ def _source_conflicts(state,active):
 
 def tick(*, now=None, config=None, context=None, requester=None, auxiliary_requester=None, manual=False, model_caller=None) -> dict:
     """One bounded operation; safe on startup, wake, tick and concurrent triggers."""
+    from . import host_network
+    if host_network.snapshot(now=now).get("offline"):
+        return {"queried": False, "reason": "offline_deferred"}
     if not _poll_lock.acquire(blocking=False):
         return {"queried": False, "reason": "concurrent_coalesced"}
     try:

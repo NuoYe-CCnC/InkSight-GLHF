@@ -126,7 +126,7 @@ def cycle(mac: str, *, codex: bool = False, request_queues: bool = False,
     cloud_publish.run(config, once=True, force=heartbeat)
 
 
-def recover_host(backend: str) -> dict:
+def recover_host(backend: str, reason: str = "host-wake") -> dict:
     if not backend.startswith(("http://127.0.0.1:", "http://localhost:")):
         raise ValueError("host recovery backend must be local loopback")
     token = _admin_token()
@@ -134,7 +134,7 @@ def recover_host(backend: str) -> dict:
         raise RuntimeError("local admin token is missing")
     request = urllib.request.Request(
         backend.rstrip("/") + "/api/admin/host/recover", method="POST",
-        data=json.dumps({"reason": "host-wake"}).encode(),
+        data=json.dumps({"reason": reason}).encode(),
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + token})
     with urllib.request.urlopen(request, timeout=120) as response:
         value = json.loads(response.read())
@@ -162,6 +162,7 @@ def main() -> None:
                     help="local backend URL, for example the desktop app's selected port")
     ap.add_argument("--probe-webdav", action="store_true",
                     help="explicitly test WebDAV PUT/GET/DELETE without model calls")
+    ap.add_argument("--recovery-reason", choices=("host-wake", "network-restored"), default="host-wake")
     ap.add_argument("--recover-host", action="store_true",
                     help="explicitly invoke the existing bounded host-wake recovery")
     ap.add_argument("--parent-pid", type=int,
@@ -180,7 +181,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _shutdown)
     signal.signal(signal.SIGINT, _shutdown)
     if args.recover_host:
-        text = recover_host(args.backend)
+        text = recover_host(args.backend, args.recovery_reason)
         print(json.dumps(text))
         return
     if not args.mac:

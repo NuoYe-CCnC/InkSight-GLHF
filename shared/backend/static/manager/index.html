@@ -13,6 +13,7 @@
   <script src="/static/manager/firmware-setup.js" defer></script>
   <script src="/static/manager/first-use.js" defer></script>
   <script src="/static/manager/diagnostics.js" defer></script>
+  <script src="/static/manager/app-update.js" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -46,7 +47,8 @@
           <div id="runtimeFeeds" class="runtime-feeds"></div>
           <p class="fine">设备联系指已验证固件的 USB 联网回执，可能早于屏幕最近刷新；云端回读不代表设备已接收。尚无持续实屏回执。新闻重新生成可能产生模型费用，请在内容管理中操作。</p>
         </article>
-        <details class="panel diagnostic-panel"><summary id="diagnosticTitle">分享诊断摘要</summary><p>先预览，再自行导出。仅含版本、组件状态及脱敏错误类别；不含账号、网络名称、地址、凭据或新闻原文，不会自动上传。</p><div class="actions"><button class="secondary" type="button" id="previewDiagnostic">预览诊断摘要</button><button class="secondary" type="button" id="exportDiagnostic" disabled>导出已预览的 JSON</button></div><p id="diagnosticFeedback" class="fine" aria-live="polite">尚未读取；这不会调用模型或刷新远程来源。</p><pre id="diagnosticPreview" class="diagnostic-preview" hidden tabindex="0" aria-label="脱敏诊断摘要预览"></pre></details>
+        <details class="panel"><summary>App 升级与回退</summary><p>仅在你点击后检查固定开源仓库。先下载并校验，再正常退出、备份最新数据和迁移；失败保留原版本。回退同样迁移当前最新账本，不恢复旧账本覆盖新数据。</p><div class="actions"><button type="button" class="secondary" data-app-update="check">检查公开测试版</button><label>目标版本<input id="appUpdateVersion" value="" placeholder="v0.1.0-test.34" autocomplete="off"></label><button type="button" class="secondary" data-app-update="prepare">下载并校验</button><button type="button" class="secondary" data-app-update="apply">备份并安装此版本</button></div><p class="fine">回退时填入兼容的旧测试版并先下载校验。固件是否需要升级请看变更说明与设备能力；这里不会自动烧录。ad-hoc 签名更新后辅助功能可能需要重授，仅影响 Apple 续期查询，不阻止配置入口。</p><p id="appUpdateFeedback" class="fine" aria-live="polite">尚未检查；不自动下载或升级。</p></details>
+        <details class="panel diagnostic-panel"><summary id="diagnosticTitle">分享诊断摘要</summary><p>先预览，再自行导出。仅含版本、组件状态及脱敏错误类别；不含账号、网络名称、地址、凭据或新闻原文，不会自动上传。</p><div class="actions"><button class="secondary" type="button" id="previewDiagnostic">预览诊断摘要</button><button class="secondary" type="button" id="exportDiagnostic" disabled>导出已预览的 JSON</button></div><p id="diagnosticFeedback" class="fine" aria-live="polite">尚未读取；这不会调用模型或刷新远程来源。</p><pre id="diagnosticPreview" class="diagnostic-preview" hidden tabindex="0" aria-label="脱敏诊断摘要预览"></pre><p class="fine">反馈前请检查预览并自行附上 JSON；不要上传原始日志、配置或密钥。</p><div class="actions"><a href="https://github.com/NuoYe-CCnC/InkSight-GLHF/issues/new?template=bug_report.yml" target="_blank" rel="noopener noreferrer">报告软件缺陷</a><a href="https://github.com/NuoYe-CCnC/InkSight-GLHF/issues/new?template=usage_help.yml" target="_blank" rel="noopener noreferrer">使用求助</a><a href="https://github.com/NuoYe-CCnC/InkSight-GLHF/issues/new?template=feature_request.yml" target="_blank" rel="noopener noreferrer">功能建议</a><a href="https://github.com/NuoYe-CCnC/InkSight-GLHF/blob/main/docs/RECOVERY_AND_FEEDBACK.zh-CN.md" target="_blank" rel="noopener noreferrer">停更、升级与反馈说明</a></div></details>
         <div class="two-col">
           <article class="panel preview-panel">
             <div class="heading"><div><p class="eyebrow">屏幕</p><h2>真实渲染预览</h2></div><span class="pill">800 x 480</span></div>

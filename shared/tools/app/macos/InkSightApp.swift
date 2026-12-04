@@ -4,8 +4,9 @@ import Foundation
 import SwiftUI
 import ServiceManagement
 import ApplicationServices
+import Network
 
-private let appVersion = "v0.1.0-test.33"
+private let appVersion = "v0.1.0-test.34"
 private let inkBlue = Color.primary
 
 @main
@@ -435,7 +436,7 @@ final class RuntimeManager: ObservableObject {
             return
         }
         guard !quitting else { return }
-        automationPost("next", body: ["accessibility_trusted": AXIsProcessTrusted(),
+        automationPost("next", body: ["network_path": networkPath, "accessibility_trusted": AXIsProcessTrusted(),
                                     "app_version": appVersion,
                                     "app_build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""]) { [weak self] reply in
             guard let self, let reply else { return }
@@ -601,6 +602,8 @@ final class RuntimeManager: ObservableObject {
     private var testedMac = ""
     private var restartAttempts = 0
     private var cloudRetryTimer: Timer?
+    private let networkMonitor = NWPathMonitor()
+    private var networkPath = "unknown"
     private var wakeObserver: NSObjectProtocol?
     private var wakeTimer: Timer?
     private var lastRecovery = Date.distantPast
@@ -1162,6 +1165,18 @@ final class RuntimeManager: ObservableObject {
     }
 
     private func observeWake() {
+        networkMonitor.pathUpdateHandler = { [weak self] path in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let previous = self.networkPath
+                self.networkPath = path.status == .satisfied ? "satisfied" : path.status == .unsatisfied ? "unsatisfied" : "requires_connection"
+                if previous == "unsatisfied" && self.networkPath == "satisfied" {
+                    RuntimeManager.shared.networkRestored()
+                }
+            }
+        }
+        networkMonitor.start(queue: DispatchQueue(label: "cc.nuoye.inksight.network-path"))
+
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.scheduleWakeRecovery()
@@ -1180,21 +1195,23 @@ final class RuntimeManager: ObservableObject {
         }
     }
 
-    private func scheduleWakeRecovery() {
+    func networkRestored() { scheduleWakeRecovery(reason: "network-restored") }
+
+    private func scheduleWakeRecovery(reason: String = "host-wake") {
         guard serviceRequested, activeNetwork, !paused, !transitioning, backend == "运行正常",
-              Date().timeIntervalSince(lastRecovery) >= 15 else { return }
+              (Date().timeIntervalSince(lastRecovery) < 0 || Date().timeIntervalSince(lastRecovery) >= 15) else { return }
         lastRecovery = Date()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.recoverAfterWake() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.recoverAfterWake(reason: reason) }
     }
 
-    private func recoverAfterWake() {
+    private func recoverAfterWake(reason: String = "host-wake") {
         guard serviceRequested, activeNetwork, !paused, !transitioning, backend == "运行正常", recoveryProcess == nil,
               let runtime = runtimeURL else { return }
         let process = Process()
         process.executableURL = python
         process.currentDirectoryURL = runtime.appendingPathComponent("shared/tools", isDirectory: true)
         process.arguments = [runtime.appendingPathComponent("shared/tools/host_cycle.py").path,
-                             "--backend", baseURL.absoluteString, "--recover-host", "--parent-pid",
+                             "--backend", baseURL.absoluteString, "--recover-host", "--recovery-reason", reason, "--parent-pid",
                              String(ProcessInfo.processInfo.processIdentifier)]
         process.environment = cleanEnvironment()
         process.standardOutput = FileHandle.nullDevice

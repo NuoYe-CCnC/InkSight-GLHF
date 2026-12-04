@@ -608,6 +608,12 @@ def adapt_device_document(document,mac):
 
 
 def _run_unlocked(config, once=False, dry_run=False, force=False):
+    if not dry_run:
+        try:
+            from core.host_network import offline
+            if offline(): return {"deferred":True,"reason":"offline","generated_content_preserved":True}
+        except ImportError:
+            pass  # standalone hosts without a native report retain bounded real requests
     state = load_state()
     backend = config["backend"]
     webdav = config["webdav"]

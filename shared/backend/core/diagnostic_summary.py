@@ -58,6 +58,9 @@ def project(value,now):
         row=mapping(mapping(value.get('feeds')).get(name))
         result['feeds'][name]=dict(result=choice(row.get('result'),allowed_results),source_at=stamp(row.get('source_at'),now),checked_at=stamp(row.get('checked_at'),now),
             failure_stage=choice(row.get('failure_stage'),{'transport','response_usage','response_choices','response_finish','response_json','event_validation','source_request','generation_validation'}))
+    host=mapping(value.get('host_recovery'));network=mapping(host.get('network'));news=mapping(mapping(value.get('feeds')).get('news'));retry=mapping(news.get('retry'));recovery=mapping(news.get('recovery'))
+    result['host_recovery']=dict(path=choice(network.get('state'),{'satisfied','unsatisfied','requires_connection','unknown'}),reported_at=stamp(network.get('at'),now),
+        news_state=choice(recovery.get('state'),{'checking','waiting_network'}),next_retry_at=stamp(retry.get('next_at'),now),transport_class=choice(news.get('transport_class'),{'dns','tls','timeout','transport','transport_unknown'}))
     return result
 
 

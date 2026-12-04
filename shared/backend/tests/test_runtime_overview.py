@@ -112,7 +112,8 @@ def test_news_fallback_has_current_issue_rule_not_old_private_body(tmp_path,monk
     monkeypatch.setattr(gold_feed,'_load_state',lambda:{})
     monkeypatch.setattr(codex_announcements,'diagnostics',lambda:{})
     out=r.snapshot()['feeds']['news']
-    assert out['result']=='published_fallback' and out['failure_rule']=='max-model-calls' and out['checked_at']==120
+    assert out['result']=='published_fallback' and out['failure_rule'] is None and out['resolution_rule']=='max-model-calls' and out['checked_at']==120
+    assert out['failure_stage'] is None  # resolved history must not remain a current alarm
     assert 'private-body' not in str(out)
 
 

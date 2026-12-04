@@ -490,7 +490,7 @@ def _call_digest(cands: list[dict], period: str, hint: str | None = None) -> dic
                 "note": f"HTTP {e.code}"}
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "failure_kind": "temporary_failure",
-                "note": type(e).__name__}
+                "note": type(e).__name__, "transport_class": __import__("core.host_network", fromlist=["error_class"]).error_class(e)}
     usage = data.get("usage") or {}
     brief.settle_usage(usage,call_id=token_call_id)
     choice = (data.get("choices") or [{}])[0]

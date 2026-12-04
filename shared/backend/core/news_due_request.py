@@ -57,11 +57,12 @@ def check(request_id: str | None, *, now_dt=None, reason: str = "device") -> dic
     with state_store.file_lock(STATE_FILE, operation="news-due-request"):
         state = _load()
         previous = (state.get("requests") or {}).get(rid)
-        if isinstance(previous, dict) and previous.get("status") == "done":
+        now = time.time()
+        if isinstance(previous, dict) and (previous.get("status") == "done" and (previous.get("result") or {}).get("action") in {"already-current", "outside-window"} or 0 <= now-float(previous.get("at") or 0) < 60):
             return {"ok": True, "deduped": True, **copy.deepcopy(previous.get("result") or {})}
 
         before = news_schedule.current_due_status(now_dt)
-        if before.get("state") == "due":
+        if before.get("state") in {"due", "failed"} and before.get("inside_window"):
             tick = news_schedule.tick(now_dt)
         else:
             tick = None
@@ -87,7 +88,7 @@ def check(request_id: str | None, *, now_dt=None, reason: str = "device") -> dic
         }
         state.setdefault("requests", {})[rid] = {
             "at": int(time.time()), "reason": str(reason or "device")[:32],
-            "status": "done", "result": result,
+            "status": "done" if action in {"already-current", "outside-window"} else "pending", "result": result,
         }
         state["requests"] = _prune(state["requests"])
         state_store.write_json(STATE_FILE, state)

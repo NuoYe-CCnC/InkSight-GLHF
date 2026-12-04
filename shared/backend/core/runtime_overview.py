@@ -40,6 +40,8 @@ def report_native(body, *, now=None):
     if (not isinstance(version, str) or len(version) > 64 or not re.fullmatch(r'v?\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?', version)
             or not isinstance(build, str) or not re.fullmatch(r'[A-Za-z0-9._-]{1,64}', build)):
         return False
+    from . import host_network
+    host_network.report(body.get('network_path', 'unknown'), now=now)
     with _lock:
         _native.clear()
         _native.update(version=version, build=build, reported_at=time.time() if now is None else now)
@@ -197,6 +199,11 @@ def snapshot():
     tokens=token_snapshot(at=now)
     result['today_tokens']={k:tokens.get(k) for k in ('date','tokens','known_tokens','actual_tokens','inferred_tokens','complete','unknown_calls','source')}
     result['today_tokens']['timezone']='Asia/Shanghai'
+    result['today_tokens']['display_policy']='max_recorded_usage_and_balance_estimate'
+    result['today_tokens']['date_basis']=tokens.get('date_basis')
+    from . import host_network, host_recovery
+    result['host_recovery']={'network':host_network.snapshot(now=now),'last':host_recovery.status()}
+
     apple=_read(state_store.state_path('apple_subscription.json'));permission_at=stamp(apple.get('permission_reported_at'))
     result['permissions']={'accessibility':'unknown' if not permission_at or not 0<=now-permission_at<=120 else 'trusted' if apple.get('accessibility_trusted') is True else 'not_granted' if apple.get('accessibility_trusted') is False else 'unknown','reported_at':permission_at,'required_for':'apple_subscription_read_only','configuration_requires_accessibility':False}
     for name, load in [('news', news_schedule.news_publication_snapshot), ('gold', gold_feed.status), ('announcements', codex_announcements.diagnostics)]:
@@ -208,15 +215,22 @@ def snapshot():
                 checks = [stamp(r.get('at')) for r in brief.get('log', []) if isinstance(r, dict) and r.get('reason') == 'collect']
                 checks.append(stamp(ledger.get('last_collect')))
                 times = [stamp(r.get('published_at') or r.get('event_at')) for r in data.get('events', []) if isinstance(r, dict)]
-                current_key = str(data.get('date') or '') + '|' + str(data.get('schedule_id') or data.get('period') or '')
+                expected=(data.get('issue_status') or {}).get('expected') or {}
+                current_key = str(expected.get('date') or data.get('date') or '') + '|' + str(expected.get('id') or data.get('schedule_id') or data.get('period') or '')
                 rejected = [r for r in ledger.get('rejections', []) if isinstance(r, dict) and r.get('issue_key') == current_key]
-                rule = rejected[-1].get('rules') if rejected else None
+                status = (data.get('issue_status') or {}).get('state', 'unknown')
+                failure = rejected[-1] if rejected and status != 'published' else {}
+                transport = next((r.get('transport_class') for r in reversed(rejected) if r.get('transport_class')), None) if failure else None
+                if transport not in {'dns','tls','timeout','transport','transport_unknown'}:transport=None
+                resolution_rule = rejected[-1].get('rules') if rejected and status == 'published' else None
+                if not isinstance(resolution_rule,str) or not re.fullmatch(r'[A-Za-z0-9_.:, -]{1,240}',resolution_rule):resolution_rule=None
+                rule = failure.get('rules')
                 if not isinstance(rule, str) or not re.fullmatch(r'[A-Za-z0-9_.:, -]{1,240}', rule):
                     rule = None
                 status = (data.get('issue_status') or {}).get('state', 'unknown')
                 result['feeds'][name] = {'result': 'published_fallback' if status == 'published' and data.get('origin') == 'local-fallback' else status,
                     'source_at': max((t for t in times if t), default=None), 'checked_at': max((t for t in checks if t), default=None),
-                    'generated_at': stamp(data.get('generated_at')), 'failure_rule': rule, 'failure_stage': 'generation_validation' if rule else None,
+                    'content_date': data.get('date'), 'content_issue': data.get('issue_title'), 'expected_issue': expected, 'recovery': ledger.get('recovery'), 'source_recovery': (ledger.get('source_recovery') or {}).get(current_key), 'retry': (ledger.get('retries') or {}).get(current_key), 'generated_at': stamp(data.get('generated_at')), 'failure_rule': rule, 'resolution_rule': resolution_rule, 'failure_stage': 'transport' if transport else 'generation_validation' if rule else None, 'transport_class': transport,
                     'links': list(dict.fromkeys(safe_link(r.get('url')) for r in data.get('events', []) if isinstance(r, dict) and safe_link(r.get('url'))))[:4]}
             elif name == 'gold':
                 item = data.get('item') or {}

@@ -22,6 +22,11 @@ ROOT_FILES = (
     "requirements-esptool-py311-macos-arm64.lock",
 )
 EXACT_FILES = (
+    ".github/ISSUE_TEMPLATE/usage_help.yml",
+    "docs/releases/v0.1.0-test.34.zh-CN.md", "docs/releases/v0.1.0-test.34.en.md",
+    "docs/screenshots/test34-manager-390-simulated.jpg",
+    "docs/RECOVERY_AND_FEEDBACK.zh-CN.md", "docs/RECOVERY_AND_FEEDBACK.en.md",
+    "shared/backend/tests/test_recovery34.py",
     "shared/backend/tests/test_token_ledger33.py", "shared/backend/tests/test_network_selection33.py",
     "shared/backend/tests/network_selection33.cpp",
     "docs/TOKENS_AND_NETWORK.zh-CN.md",
@@ -144,7 +149,7 @@ EXACT_FILES = (
     "docs/releases/v0.1.0-test.7.en.md",
     "docs/releases/v0.1.0-test.9.zh-CN.md",
     "docs/releases/v0.1.0-test.9.en.md",
-    "shared/tools/app_data.py", "shared/tools/app_backend.py",
+    "shared/tools/app_update.py", "shared/tools/app_data.py", "shared/tools/app_backend.py",
     "shared/tools/app/macos/InkSightApp.swift",
     "shared/tools/app/macos/AppleSubscriptionReader.swift",
     "shared/backend/tests/test_automation_schedule.py",
@@ -206,6 +211,7 @@ DAILY_MESSAGE_RELEASE_SOURCE = Path(
 )
 PUBLICATION_READY = True
 APPROVED_BINARY = {
+    "docs/screenshots/test34-manager-390-simulated.jpg": "706878b40717a6d923c25b6875596953d3bbd07241402b81572a5c936278df90",
     "docs/images/ai-usage.png": "7137e7ea8128c22ebc935a3c68878d9326d25ca234b2573cdfb2667a0290ae27",
     "docs/images/today-brief.png": "29ed535c19d352bb053d6dbc1c8226c41d86446c2fff749d4e64651dd39ce832",
     "docs/images/is-menu.png": "b31a7b1ad0f4585f160def27272358f4d7c78a2396a74805580f66644d143cca",
