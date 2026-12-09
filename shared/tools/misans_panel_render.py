@@ -35,6 +35,7 @@ FONT_DIR = Path(__file__).resolve().parent.parent / "firmware" / "src" / "fonts_
 TZ = 8 * 3600
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from core.membership import line as membership_line, problem as membership_problem
+from core.codex_points import credit_display_text
 
 
 def _arr(header: str, tag: str, field: str) -> list[int]:
@@ -735,6 +736,9 @@ def _credit_value(value, *, unlimited: bool = False) -> str:
         return "不限量"
     if value is None:
         return "--"
+    if isinstance(value, str):
+        body = credit_display_text(value)
+        return "--" if body is None else "数值过大" if len(body) >= 48 else body
     try:
         from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
         number = Decimal(str(value))

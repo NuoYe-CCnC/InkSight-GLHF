@@ -6,7 +6,7 @@ import ServiceManagement
 import ApplicationServices
 import Network
 
-private let appVersion = "v0.1.0-test.34"
+private let appVersion = "v0.1.0-test.35"
 private let inkBlue = Color.primary
 
 @main

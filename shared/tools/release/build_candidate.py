@@ -22,6 +22,8 @@ ROOT_FILES = (
     "requirements-esptool-py311-macos-arm64.lock",
 )
 EXACT_FILES = (
+    "shared/backend/tests/test_codex_points35.py",
+    "docs/releases/v0.1.0-test.35.zh-CN.md", "docs/releases/v0.1.0-test.35.en.md",
     ".github/ISSUE_TEMPLATE/usage_help.yml",
     "docs/releases/v0.1.0-test.34.zh-CN.md", "docs/releases/v0.1.0-test.34.en.md",
     "docs/screenshots/test34-manager-390-simulated.jpg",

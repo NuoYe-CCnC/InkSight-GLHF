@@ -1694,6 +1694,7 @@ async def _generate_ai_usage_content(fallback: dict, **kwargs) -> dict:
       deepseek_available / deepseek_extra / codex_windows_text / codex_meta
     """
     import os
+    from .codex_points import credit_display_text
 
     result = dict(fallback)
     mac = str(kwargs.get("mac") or "")
@@ -1942,7 +1943,10 @@ async def _generate_ai_usage_content(fallback: dict, **kwargs) -> dict:
                 and not isinstance((_c or {}).get("reset_credits_available"), bool)
             ),
             "reset_credits_status": str(_codex_group.get("status") or "unknown"),
-            "codex_credit_balance": (_c or {}).get("credit_balance"),
+            # Screen-only projection; feed/API/cache keep the original string.
+            "codex_credit_balance": (credit_display_text((_c or {}).get("credit_balance"))
+                                      if isinstance((_c or {}).get("credit_balance"), str)
+                                      else (_c or {}).get("credit_balance")),
             "codex_credit_has_credits": (_c or {}).get("credit_has_credits"),
             "codex_credit_unlimited": (_c or {}).get("credit_unlimited"),
             "codex_account_key": (_c or {}).get("account_key"),

@@ -12,6 +12,7 @@ import json
 import math
 from typing import Any
 from .membership import line as membership_line
+from .codex_points import credit_display_text
 
 
 def _digest(value: Any) -> str:
@@ -181,7 +182,7 @@ def ai_visual_key(ai: dict | None, *, now=None) -> str:
                                            if not lower_balances else None),
         },
         "account_layout": "lower-balances" if lower_balances else "reset",
-        "codex_credit_balance": (str(ai.get("codex_credit_balance"))
+        "codex_credit_balance": (credit_display_text(str(ai.get("codex_credit_balance")))
                                   if (show_codex or lower_balances)
                                   and ai.get("codex_credit_balance") is not None else None),
         "codex_credit_unlimited": (ai.get("codex_credit_unlimited")
