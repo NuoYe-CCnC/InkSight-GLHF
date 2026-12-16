@@ -158,3 +158,19 @@ def test_native_target_after_local_cutoff_keeps_known_time_until_48h(binaries,gr
         assert bool(run(binaries[1],{'now':clock,'ai':{'announcements':snap},'inspect_selected':True})['selected'])==expected
         doc=document();doc['screen']['pages']['ai']['announcements']=snap
         paint(graphics,doc,clock,page=0);paint(graphics,doc,clock,page=1)
+
+
+def test_complete_site_fact_retires_model_job_without_paid_key_or_budget_reset(tmp_path,monkeypatch):
+    from core import state_store
+    cfg=config();cfg['analysis_enabled']=True;now=SECOND+60
+    value=scheduled();original=dict(posts()[1],id=value['id'],url=value['source']['url'],text='Codex will reset quota tomorrow.')
+    monkeypatch.setattr(analysis,'STATE_FILE',tmp_path/'analysis.json')
+    analysis.enqueue({original['id']:original},cfg,now)
+    before=analysis._state();budget=copy.deepcopy(before['budgets'])
+    state={'reset_site':site.collect({},now,requester=lambda p:body(scheduled=value))}
+    def forbidden():raise AssertionError('verified source must not need model key')
+    monkeypatch.setattr(analysis,'_key',forbidden)
+    result=analysis.process_one(c._analysis_config(state,cfg,now),now)
+    after=analysis._state()
+    assert not after['queue'] and after['budgets']==budget
+    assert after['source_coverage'][-1]['paid_sends']==0

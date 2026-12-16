@@ -152,6 +152,15 @@ def process(s,cfg,now,live_clock,caller,api):
     if s.get('analysis_jobs_version')!=2:
         legacy_posts={p['id']:p for q in s['queue'] for p in q.get('posts',[])}
         enqueue(s,legacy_posts,cfg,now)
+    covered=set(cfg.get('_verified_source_post_ids',[]))
+    retired=[]
+    for job in list(s['queue']):
+        if job.get('post_id') in covered:
+            api._disposition(s,job,'processed','verified_source_complete',now)
+            s['queue'].remove(job);retired.append(job['post_id'])
+    if retired:
+        s['last_source_coverage_at']=now
+        s['source_coverage']=(s.get('source_coverage',[])+[dict(at=now,post_ids=retired,paid_sends=0)])[-40:]
     local=[]
     for q in list(s['queue']):
         if not all(trusted(p,cfg) for p in q.get('posts',[])):continue

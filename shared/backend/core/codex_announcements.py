@@ -716,6 +716,14 @@ def _source_conflicts(state,active):
     return result
 
 
+def _analysis_config(state,cfg,now):
+    """Only complete, verified primary-priority facts suppress paid analysis."""
+    from . import codex_reset_site
+    covered={r['post_id'] for r in codex_reset_site.revisions(state.get('reset_site',{}),now)
+             if r['status'] in {'fulfilled','pending'}}
+    return dict(cfg,_verified_source_post_ids=sorted(covered))
+
+
 def tick(*, now=None, config=None, context=None, requester=None, auxiliary_requester=None, manual=False, model_caller=None) -> dict:
     """One bounded operation; safe on startup, wake, tick and concurrent triggers."""
     from . import host_network
@@ -794,7 +802,7 @@ def tick(*, now=None, config=None, context=None, requester=None, auxiliary_reque
                 state['manual_pending']=False
                 if not due['due']:
                     # Analyze pending public context without repeating source HTTP.
-                    analyzed=analysis_pipeline.process_one(cfg,None if now is None else current,caller=model_caller)
+                    analyzed=analysis_pipeline.process_one(_analysis_config(state,cfg,current),None if now is None else current,caller=model_caller)
                     if analyzed.get('analyzed'):
                         _update_event_history(state,cfg,current,context,config)
                         state_store.write_json(STATE_FILE,state)
@@ -839,7 +847,7 @@ def tick(*, now=None, config=None, context=None, requester=None, auxiliary_reque
                         analysis_pipeline.enqueue(state['posts'],cfg,finished)
                         state['analysis_enqueue_pending']=False
                         state_store.write_json(STATE_FILE,state)
-                        analyzed=analysis_pipeline.process_one(cfg,None if now is None else finished,caller=model_caller)
+                        analyzed=analysis_pipeline.process_one(_analysis_config(state,cfg,finished),None if now is None else finished,caller=model_caller)
                     except state_store.StateStoreError:
                         analyzed=dict(analyzed=False,ok=False,reason='analysis_state_unavailable')
                     _update_event_history(state,cfg,time.time() if now is None else finished,context,config)
