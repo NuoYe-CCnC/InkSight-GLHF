@@ -27,6 +27,7 @@ from . import codex_banked_rules, automation_schedule
 from . import codex_announcement_view as view
 from . import codex_public_events as public_events, codex_event_followup as followup
 from . import codex_reset_observations as observations
+from . import gmail_service
 from .codex_announcement_network import failure_reason, summary
 
 STATE_FILE = state_store.state_path("codex_announcements.json")
@@ -115,6 +116,9 @@ def _revisions(state, cfg, now, context):
              if isinstance(p, dict) and parser.finite(p.get("published_at"))
              and 0 <= now - p["published_at"] <= max(14,cfg["max_post_age_days"]) * 86400
              and (public_events.trusted(p,cfg) or cfg.get('official_changelog_enabled') and p.get('source_type')=='official_changelog' and p.get('verified_origin')=='https://learn.chatgpt.com/docs/changelog')]
+    from . import codex_reset_site
+    known={p['id'] for p in posts}
+    posts.extend(p for p in codex_reset_site.public_posts(state.get('reset_site',{})) if p['id'] not in known)
     revisions, rejected = parser.parse_posts(posts, now=now,
         max_horizon_seconds=cfg["max_forecast_days"] * 86400, series_records=state.get("series_records"))
     deterministic={r['post_id'] for r in revisions if r.get('event_schema') in {3,4}}
@@ -129,7 +133,12 @@ def _revisions(state, cfg, now, context):
             row["status"] = "unavailable"
         if row.get("status") == "pending" and row['plans'] and "all" not in row["plans"] and context.get("plan") not in row["plans"]:
             rejected.append({"post_id": row["post_id"], "reason": "current_plan_unknown" if not context.get("plan") else "plan_not_applicable"})
-    return revisions,rejected
+    from . import codex_reset_site
+    revisions=codex_reset_site.merge(revisions,state.get("reset_site",{}),now)
+    from . import gmail_service
+    revisions=gmail_service.adopt(revisions,now) if cfg.get("gmail_enabled",False) else revisions
+    from .codex_event_lifecycle import bound_rows
+    return bound_rows(revisions,cfg.get("max_display_hours",48)),rejected
 
 
 def _prepare_followups(state,revisions,cfg,now):
@@ -155,7 +164,7 @@ def _snapshot(state, cfg, now, context, *, show_reset=True):
             valid_until=min(valid_until,context['plan_valid_until'])
         if valid_until<=now:continue
         keys=('kind','status','target_at','expires_at','post_id','published_at','source_url','source_author','confidence','delivery_state','source_type','event_schema',
-              'event_id','revision','time_type','range_start_at','range_end_at','display_date','time_relation','source_time_zone','time_basis','plan_scope','grant_count','stages','related_post_ids','related_event_ids','event_phase','retention_version','retention_basis','display_until','timezone_basis','time_precision','completion_state','semantic_id')
+              'event_id','revision','time_type','range_start_at','range_end_at','display_date','time_relation','source_time_zone','time_basis','plan_scope','grant_count','stages','related_post_ids','related_event_ids','event_phase','retention_version','retention_basis','display_until','timezone_basis','time_precision','completion_state','semantic_id','adopted_source')
         event={k:row.get(k) for k in keys}
         if row.get('event_schema') in {3,4} or cfg.get('authors') is not None:
             event.update(event_schema=row.get('event_schema') if row.get('event_schema') in {3,4} else 3,delivery_state=row.get('delivery_state') or 'expected',source_type=row.get('source_type') or 'x')
@@ -237,6 +246,8 @@ def diagnostics(*, now=None) -> dict:
                 "state": state.get("last_result", "not_checked"),"target_handle":cfg["target_handle"],
                 "last_success_at": state.get("last_success_at"), "last_attempt_at": state.get("last_attempt_at"),
                 "next_allowed_at": state.get("next_allowed_at"), "schedule": due,
+                'gmail': gmail_service.diagnostics(),
+                'reset_site': {k:v for k,v in state.get('reset_site',{}).items() if k!='items'},
                 'auxiliary_sources': sources.diagnostics(state.get('auxiliary_sources',{}),cfg),
                 'field_evidence': {k:v.get('field_sources') for k,v in active.items() if isinstance(v,dict)},
                 'source_conflicts': _source_conflicts(state,active),
@@ -720,6 +731,10 @@ def tick(*, now=None, config=None, context=None, requester=None, auxiliary_reque
             cfg = config.get("codex_announcements") or policy.DEFAULTS
             if not cfg.get("enabled"):
                 return {"queried": False, "reason": "disabled"}
+            from . import gmail_service
+            mail_result=gmail_service.tick(config,time.time() if now is None else now)
+            if mail_result.get('new_notices'):
+                manual=True
             with state_store.file_lock(STATE_FILE, operation="announcement-poll"):
                 current = time.time() if now is None else now
                 state = _state(cfg)
@@ -732,6 +747,22 @@ def tick(*, now=None, config=None, context=None, requester=None, auxiliary_reque
                         state_store.write_json(STATE_FILE,state)
                     except state_store.StateStoreError:
                         pass
+                # One 5/15-minute site-lag pair per ORIGINAL statement, not
+                # per message, sender, restart or revised receipt timestamp.
+                mail_plans=state.setdefault('mail_site_followups',{})
+                if mail_result.get('new_notices'):
+                    for notice in mail_result.get('notices',[]):
+                        ident=notice['post_id']
+                        mail_plans.setdefault(ident,{'first_seen_at':current,'points':[current+300,current+900],'attempted':[]})
+                    state['mail_site_followups']=dict(list(mail_plans.items())[-50:])
+                mail_due=[]
+                for ident,plan in state['mail_site_followups'].items():
+                    for point in plan['points']:
+                        if point<=current and point not in plan['attempted']:
+                            mail_due.append((ident,point))
+                if mail_due and current>=state.get('next_allowed_at',0) and not state.get('auth_blocked'):
+                    manual=True
+                    for ident,point in mail_due:state['mail_site_followups'][ident]['attempted'].append(point)
                 manual=manual or bool(state.get("manual_pending"))
                 events, _ = _events(state, cfg, current, context)
                 revisions,_=_revisions(state,cfg,current,context)
@@ -741,6 +772,19 @@ def tick(*, now=None, config=None, context=None, requester=None, auxiliary_reque
                 observations.observe([e for e in events.values() if not observations.user_confirmed(e)],observations.sample(current),current)
                 due = policy.decision(state, cfg, now=current, mode=policy.mode_at(config, current),
                                       remaining=context.get("remaining"), events=events, manual=manual)
+                # Site/API own daily slot and backoff are independent of X's
+                # auth/transport failures. Gmail missing consent never blocks it.
+                from . import codex_reset_site
+                site_state=state.get('reset_site',{})
+                site_slot,_=automation_schedule.daily_slot(current)
+                site_needed=(manual or bool(mail_due) or due.get('reason')=='event_followup' or site_state.get('daily_success_slot')!=site_slot)
+                if cfg.get('reset_site_enabled',False) and site_needed and current>=site_state.get('next_allowed_at',0):
+                    checked=codex_reset_site.collect(site_state,current)
+                    if checked.get('last_result')=='current':checked['daily_success_slot']=site_slot
+                    state['reset_site']=checked
+                    for ident,point in mail_due:
+                        if point not in state['mail_site_followups'][ident]['attempted']:state['mail_site_followups'][ident]['attempted'].append(point)
+                    state_store.write_json(STATE_FILE,state)
                 if due["coalesce"] and state.get("last_attempt_at", 0) <= state.get("last_success_at", 0):
                     for slot in due["slots"]:
                         state["slot_success"][slot] = state["last_success_at"]

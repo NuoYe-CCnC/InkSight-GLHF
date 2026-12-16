@@ -72,7 +72,10 @@
         ],
         "reset_samples": []
       }
-    ]
+    ],
+    "max_display_hours": 48,
+    "reset_site_enabled": false,
+    "gmail_enabled": false
   },
   "panel_display": {
     "show_codex_credits": false,

@@ -22,6 +22,9 @@ ROOT_FILES = (
     "requirements-esptool-py311-macos-arm64.lock",
 )
 EXACT_FILES = (
+    "docs/GMAIL_AND_RESET_SITE.zh-CN.md", "docs/GMAIL_AND_RESET_SITE.en.md",
+    "docs/releases/v0.1.0-test.36.zh-CN.md", "docs/releases/v0.1.0-test.36.en.md",
+    "shared/backend/tests/test_reset_site36.py", "shared/backend/tests/test_gmail_oauth36.py", "shared/backend/tests/test_gmail_notices36.py",
     "shared/backend/tests/test_codex_points35.py",
     "docs/releases/v0.1.0-test.35.zh-CN.md", "docs/releases/v0.1.0-test.35.en.md",
     ".github/ISSUE_TEMPLATE/usage_help.yml",

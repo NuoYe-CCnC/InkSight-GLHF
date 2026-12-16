@@ -36,18 +36,18 @@ def valid_event(event, kind, version, now):
     extended=version==4 and type(event.get('retention_version')) is int and event.get('retention_version')==1
     if version==4:
         origin=event.get('expiry_origin_at')
-        if not (extended and finite(origin) and origin==published and expiry<=origin+72*3600
+        if not (extended and finite(origin) and 0<origin<=published and expiry<=origin+48*3600
                 and event.get('display_until')==expiry and event.get('completion_state')=='not_confirmed'):
             return False
     time_type=event.get('time_type')
-    if time_type=='exact':return finite(target) and (target<=expiry and expiry<=target+6*3600 if extended else valid<=target==expiry) and event.get('time_relation') in {'at','before'}
+    if time_type=='exact':return finite(target) and (origin<=target<=origin+14*86400 and expiry<=target+6*3600 if extended else valid<=target==expiry) and event.get('time_relation') in {'at','before'}
     if target is not None:return False
     if time_type=='window' and version>=3:
         lo,hi=event.get('range_start_at'),event.get('range_end_at')
         return finite(lo) and finite(hi) and published<=lo<hi==expiry
     if time_type=='unknown':
         origin=event.get('expiry_origin_at')
-        return finite(origin) and 0<origin<=published and expiry<=origin+(72*3600 if extended else 86400)
+        return finite(origin) and 0<origin<=published and expiry<=origin+(48*3600 if extended else 86400)
     if time_type=='date_range':
         lo,hi=event.get('range_start_at'),event.get('range_end_at')
         if not (finite(lo) and finite(hi) and 0<lo<hi==expiry and hi-lo<=25*3600):return False

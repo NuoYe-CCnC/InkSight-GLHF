@@ -49,18 +49,18 @@ inline bool codexAnnouncementValid(JsonObjectConst e,const char *kind,int schema
     bool extended=schema==4 && e["retention_version"].is<int>() && !e["retention_version"].is<bool>() && e["retention_version"].as<int>()==1;
     if (schema==4) {
         double origin=announcementNumber(e["expiry_origin_at"]);
-        if (!extended || !isfinite(origin) || origin!=published || expiry>origin+72*3600 || announcementNumber(e["display_until"])!=expiry || strcmp(e["completion_state"] | "","not_confirmed")) return false;
+        if (!extended || !isfinite(origin) || !(0<origin && origin<=published) || expiry>origin+48*3600 || announcementNumber(e["display_until"])!=expiry || strcmp(e["completion_state"] | "","not_confirmed")) return false;
     }
     const char *type=e["time_type"] | "";
     if (!strcmp(type,"exact")) {
         const char *relation=e["time_relation"] | "";
-        return isfinite(target) && (extended ? target<=expiry && expiry<=target+6*3600 : valid<=target && target==expiry) && (!strcmp(relation,"at") || !strcmp(relation,"before"));
+        return isfinite(target) && (extended ? announcementNumber(e["expiry_origin_at"])<=target && target<=announcementNumber(e["expiry_origin_at"])+14*86400 && expiry<=target+6*3600 : valid<=target && target==expiry) && (!strcmp(relation,"at") || !strcmp(relation,"before"));
     }
     if (!e["target_at"].isNull()) return false;
     if (schema>=3 && !strcmp(type,"window")) { double lo=announcementNumber(e["range_start_at"]),hi=announcementNumber(e["range_end_at"]);return isfinite(lo) && isfinite(hi) && published<=lo && lo<hi && hi==expiry; }
     if (!strcmp(type,"unknown")) {
         double origin=announcementNumber(e["expiry_origin_at"]);
-        return isfinite(origin) && 0<origin && origin<=published && expiry<=origin+(extended ? 72*3600 : 86400);
+        return isfinite(origin) && 0<origin && origin<=published && expiry<=origin+(extended ? 48*3600 : 86400);
     }
     if (!strcmp(type,"date_range")) {
         double lo=announcementNumber(e["range_start_at"]),hi=announcementNumber(e["range_end_at"]);

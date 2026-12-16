@@ -54,7 +54,8 @@ def test_time_blind_nov11_before_nov13(env):
     second,_=c._snapshot(state,cfg,later,context);roll=second['selected_event']
     assert roll['delivery_state']=='rolling' and roll['event_id']==e['event_id']
     assert view.display_lines(roll)==('正在发放','分批到账')
-    assert roll['expires_at']==rows[2]['published_at']+86400
+    # New 48h policy stays anchored to the first round statement, not rollout receipt.
+    assert roll['expires_at']==min(rows[2]['published_at']+86400,e['published_at']+48*3600)
     assert not view.nearest_event(second,roll['expires_at'])
 
 

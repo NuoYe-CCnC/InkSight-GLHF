@@ -42,3 +42,5 @@ test.19包含[设备首次使用与固件准备中心](DEVICE_FIRST_USE.zh-CN.md
 
 
 [今日 Token 与网络连接策略](TOKENS_AND_NETWORK.zh-CN.md)
+
+- [中文重置站与 Gmail](GMAIL_AND_RESET_SITE.zh-CN.md) · [English](GMAIL_AND_RESET_SITE.en.md)

@@ -10,8 +10,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from .codex_announcement_time import parse_time
 
-VERSION = "literal-rounds-v1"
-MAX_RETENTION = 72 * 3600
+VERSION = "literal-rounds-v2"
+MAX_RETENTION = 48 * 3600
 GRACE = 6 * 3600
 
 
@@ -54,7 +54,7 @@ def literal_rounds(post, now, parents=()):
     if (post.get('author') != 'thsottiaux' or post.get('author_id') != '1953337039510003712'
             or post.get('text_complete') is False):
         return []
-    text = post['text'].strip()
+    text = re.sub(r'\s+https://t\.co/[A-Za-z0-9]+$', '', post['text'].strip())
     first = re.fullmatch(r"Global reset tomorrow around (\d{1,2}(?::[0-5]\d)?\s*(?:am|pm)) (PST|PDT|PT|UTC|GMT)\. (?:We['’]re so back)[.!]?", text, re.I)
     mixed = re.fullmatch(r"(Took a while longer to propagate, but all done\.)\s*(Tomorrow, we reset again\. Will just say that it will (?:by by|be by|be) (?:EOD|end of (?:the )?day) and not a specific time to give a little more flexibility\.)", text, re.I)
     if not first and not mixed:
@@ -121,5 +121,62 @@ def enrich(posts, rows, now):
             evidence={'post_ids':[parent['id'],post['id']],'text':post['text']})
         terminal['revision']=hashlib.sha256(json.dumps(terminal,sort_keys=True).encode()).hexdigest()[:24]
         new.append(terminal)
+    combined = [r for r in rows if r['post_id'] not in {x['post_id'] for x in new}] + new
+    # No-parent first-party completion: all strict predicates must hold. A prior
+    # approximate window which has ended cannot compete with the next live round.
+    for post in sorted(posts, key=lambda p:p['published_at']):
+        if (post.get('author') != 'thsottiaux' or post.get('author_id') != '1953337039510003712'
+                or post.get('text_complete') is False or post.get('parent_id')):
+            continue
+        text = re.sub(r'\s+https://t\.co/[A-Za-z0-9]+$', '', post['text'].strip())
+        if not re.fullmatch(r'My dot just confirmed that the reset is done[.!]?', text, re.I):
+            continue
+        latest = {}
+        for row in sorted(combined, key=lambda r:r['published_at']):
+            latest[row.get('event_id',row.get('root_id'))] = row
+        candidates = [r for r in latest.values() if r.get('status')=='pending'
+            and r.get('kind')=='reset_unspecified' and not r.get('plans')
+            and r.get('source_author')==post['author']
+            and r['published_at'] < post['published_at'] < r['expires_at']]
+        if len(candidates) != 1:
+            continue
+        prior = candidates[0]
+        terminal = dict(prior, post_id=post['id'], published_at=post['published_at'],
+            source_url=post['url'], status='fulfilled', event_phase='fulfilled',
+            delivery_state='completed', completion_state='official_fulfilled',
+            closure_basis='unique_live_same_author_same_scope',
+            field_sources={'status':dict(post_id=post['id'],quote=text,checked_by=VERSION)},
+            evidence={'post_ids':[prior['post_id'],post['id']],'text':text})
+        terminal['revision']=hashlib.sha256(json.dumps(terminal,sort_keys=True).encode()).hexdigest()[:24]
+        new.append(terminal)
+        combined.append(terminal)
     replaced = {r['post_id'] for r in new}
     return [r for r in rows if r['post_id'] not in replaced] + new
+
+
+def bound_rows(rows, hours=48):
+    """Apply the publisher's ceiling to cached and new rows, never extend life.
+
+    Retention originates at the first public statement, not receipt/revision.
+    Terminal revisions retain their historical evidence unmodified.
+    """
+    limit = min(48, max(1, hours)) * 3600
+    result=[]
+    for original in rows:
+        row=dict(original)
+        if row.get('status') in {'pending','expired'}:
+            origin=row.get('original_published_at') or row.get('expiry_origin_at') or row['published_at']
+            ceiling=origin+limit
+            if row.get('target_at') is not None:
+                ceiling=min(ceiling,row['target_at']+GRACE)
+            row['expires_at']=min(row['expires_at'],ceiling)
+            if row.get('display_until') is not None:row['display_until']=row['expires_at']
+            # Range endpoints remain source facts; an earlier local cutoff
+            # cannot be represented by v2/v3's endpoint-equals-expiry contract.
+            if row.get('time_type') in {'window','date_range'} and row['expires_at']!=row.get('range_end_at'):
+                row.update(time_type='unknown',target_at=None,range_start_at=None,range_end_at=None)
+            if row.get('event_schema',2)>=3 and (row.get('event_schema')==4 or (row['expires_at']!=original['expires_at'] and row.get('time_type')=='exact')):
+                row.update(event_schema=4,retention_version=1,display_until=row['expires_at'],
+                           expiry_origin_at=origin,completion_state='not_confirmed')
+        result.append(row)
+    return result

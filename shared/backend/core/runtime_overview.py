@@ -135,14 +135,18 @@ def announcement_projection(data):
     processing=[]
     for row in data.get('processing',[])[:8]:
         if not isinstance(row,dict):continue
-        processing.append({k:row.get(k) for k in ('kind','status','outcome','timezone','timezone_basis','retention_basis')} |
+        processing.append({k:row.get(k) for k in ('kind','status','outcome','timezone','timezone_basis','retention_basis','adopted_source')} |
             {k:stamp(row.get(k)) for k in ('published_at','target_at','display_until')} |
             {'source_url':safe_link(row.get('source_url')),'evidence':[q[:500] for q in row.get('evidence',[])[:2] if isinstance(q,str)]})
     if not event and result=='no_active_event' and processing:
         outcome=processing[0].get('outcome')
         if outcome=='user_confirmed':result='received'
         elif outcome in {'official_completed','official_retracted','display_ended_unconfirmed','needs_confirmation'}:result=outcome
-    return {'result': result, 'processing':processing, 'source_at': stamp(event.get('published_at') or event.get('public_published_at')) or max((stamp(r.get('published_at')) or 0 for r in originals), default=0) or None,
+    site=data.get('reset_site') or {};mail=data.get('gmail') or {}
+    channels={name:{'checked_at':stamp(value.get('last_attempt_at')),'success_at':stamp(value.get('last_success_at')),
+        'result':code(value.get('last_result') or value.get('state')),'reason':code(value.get('last_error'))}
+        for name,value in [('site',site),('gmail',mail)]}
+    return {'result': result, 'channels':channels,'adopted_source':code(event.get('adopted_source')),'processing':processing, 'source_at': stamp(event.get('published_at') or event.get('public_published_at')) or max((stamp(r.get('published_at')) or 0 for r in originals), default=0) or None,
             'checked_at': stamp(data.get('last_attempt_at')), 'success_at': stamp(data.get('last_success_at')),
             'failure_stage': code(failure.get('stage')), 'failure_rule': code(failure.get('rule')),
             'failure_field': code(failure.get('field')), 'analysis_result': code(model.get('last_result')),

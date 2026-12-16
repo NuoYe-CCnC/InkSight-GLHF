@@ -1,0 +1,15 @@
+# Reset sources and Gmail notifications
+
+[ai-resets.com](https://ai-resets.com/) and the [codex-resets API](https://codex-resets.com/api/openapi.json) share upstream evidence. They are not independent votes. Article times use Beijing time; calendar bins use UTC. `scheduled_reset` is a plan, `active_watch` a prediction, and `latest_reset` a recent record. History is incomplete; averages are not schedules.
+
+Display retention defaults to at most48 hours from original publication. A known target is bounded by target+6h and original+48h, preserving an earlier cutoff. Recrawls, mail receipts and revisions do not renew it. Completion only closes a uniquely matched round; account quota changes do not prove delivery of a particular announcement.
+
+Gmail is independent of Apple ID and disabled by default. Import your own Google Desktop OAuth client locally, then choose the subscribed Google account in the system browser. `gmail.readonly` grants access to the account's entire mailbox; sender filtering is application policy, not a Google sender-specific scope. No send, delete, modify or mark-read operations are used. Client configuration and tokens live in macOS Keychain; loopback OAuth uses state and PKCE. Secrets, bodies and unsubscribe links must never be attached to public reports. No mail is sent to models or cloud publishing.
+
+External/Testing apps require an approved test user and normally have seven-day refresh credentials; personal-mode and distribution rules differ. Follow Google's current console guidance and restricted-scope verification policy. A private testing client is not a verified public app. Local disconnect clears tokens and attempts remote revocation; if that fails, use Google third-party connections. Disconnect before replacing a connected client.
+
+Wait for a genuine subscription notice to verify its exact sender/subject, receiving authentication and original-post links. Missing samples and unsupported HTML-only/templates remain unverified; never substitute the site's contact email. Enable polling only after verification: active5/light10/night30 minutes,5 with a valid event. Startup/wake/network restoration coalesce checks; bounded5/15-minute site-lag checks follow new mail. This is polling, not real-time push. Account-isolated message/event deduplication survives restarts. Existing Beijing06:00 and bounded follow-up schedules remain.
+
+No active live forecast means warning lead time is only a labeled replay result. Earlier v4 devices may omit targets beyond their earlier local cutoff; updated firmware enforces the48-hour contract. App, cloud, device receipt and physical screen evidence are separate.
+
+References: [native OAuth](https://developers.google.com/identity/protocols/oauth2/native-app), [scopes](https://developers.google.com/workspace/gmail/api/auth/scopes), [refresh credentials](https://developers.google.com/identity/protocols/oauth2), [site privacy](https://ai-resets.com/privacy). No upstream completeness or SLA guarantee is assumed;403/429 and Retry-After are respected.

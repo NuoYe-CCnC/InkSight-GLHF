@@ -680,3 +680,55 @@ async def app_update_action(action: str, request: Request, _user_id: int = Depen
     try:return desktop_updates.start(action,body.get('version'))
     except (ValueError, OSError):raise HTTPException(409,'候选尚未准备、版本无效或校验失败；当前运行数据未被覆盖。') from None
     except RuntimeError:raise HTTPException(409,'已有更新任务进行中，请等待当前任务结果。') from None
+
+
+@router.get('/gmail/status')
+async def gmail_status(_user_id:int=Depends(require_local_root)):
+    from core import gmail_oauth
+    try:return {'ok':True,**await run_in_threadpool(gmail_oauth.status)}
+    except Exception:raise HTTPException(503,'Gmail 钥匙串暂不可读；请解锁本机后重试。') from None
+
+
+@router.post('/gmail/client')
+async def gmail_client(request:Request,_user_id:int=Depends(require_local_root_csrf)):
+    from core import gmail_oauth
+    import json
+    raw=await request.body()
+    if len(raw)>16384:raise HTTPException(422,'客户端文件过大，请选择 Google 桌面应用客户端 JSON。')
+    try:
+        document=json.loads(raw)
+        return {'ok':True,**await run_in_threadpool(gmail_oauth.import_client,document)}
+    except Exception:raise HTTPException(422,'未能导入桌面客户端，请核对文件类型及本机钥匙串状态。文件内容未写入日志。') from None
+
+
+@router.post('/gmail/connect')
+async def gmail_connect(_user_id:int=Depends(require_local_root_csrf)):
+    from core import gmail_oauth
+    return {'ok':True,**gmail_oauth.begin()}
+
+
+@router.post('/gmail/disconnect')
+async def gmail_disconnect(_user_id:int=Depends(require_local_root_csrf)):
+    from core import gmail_oauth
+    try:return {'ok':True,**await run_in_threadpool(gmail_oauth.disconnect)}
+    except Exception:raise HTTPException(409,'授权正在进行或钥匙串不可用，请稍后重试。') from None
+
+
+@router.post('/gmail/check')
+async def gmail_check(_user_id:int=Depends(require_local_root_csrf)):
+    from core import gmail_service,operator_config
+    result=await run_in_threadpool(gmail_service.tick,operator_config.load_effective().config,manual=True)
+    return {'ok':result.get('state')=='current',**{k:result.get(k) for k in ('state','last_attempt_at','last_success_at','last_error','next_allowed_at')}}
+
+
+@router.post('/gmail/verify-subscription')
+async def gmail_verify_subscription(request:Request,_user_id:int=Depends(require_local_root_csrf)):
+    from core import gmail_reset_notices
+    import json
+    raw=await request.body()
+    if len(raw)>2048:raise HTTPException(422,'通知身份内容过长。')
+    try:
+        body=json.loads(raw)
+        result=await run_in_threadpool(gmail_reset_notices.verify_subscription,body.get('sender'),body.get('subject'),confirmed=body.get('confirmed') is True)
+        return {'ok':True,**result}
+    except Exception:raise HTTPException(422,'没有验证到匹配的真实订阅邮件。请核对原邮件发件人和完整主题，勿填写站点联系邮箱代替。') from None

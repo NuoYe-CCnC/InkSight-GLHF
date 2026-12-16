@@ -292,6 +292,8 @@ function bjDateTime(epoch){return epoch?new Date(Number(epoch)*1000).toLocaleStr
 $("reloadConsole").addEventListener("click",()=>{if(confirmLeaveDirty())location.reload();});
 
 function renderAnnouncementSettings(cfg){
+ $("gmailEnabled").checked=cfg.gmail_enabled===true;
+ $("announcementMaxHours").value=cfg.max_display_hours??48;$("announcementResetSite").checked=cfg.reset_site_enabled===true;
  const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
  const switches={announcementFollowup:"followup_enabled",announcementWhenreset:"whenreset_enabled",announcementNextreset:"nextreset_enabled",announcementOfficial:"official_changelog_enabled",announcementFallback:"original_fallback_enabled"};
  for(const [id,key] of Object.entries(switches))$(id).checked=cfg[key]??(key==="followup_enabled");
@@ -309,6 +311,8 @@ function renderAnnouncementSettings(cfg){
  }
 }
 function collectAnnouncementSettings(cfg){
+ cfg.gmail_enabled=$("gmailEnabled").checked;
+ cfg.max_display_hours=Number($("announcementMaxHours").value);cfg.reset_site_enabled=$("announcementResetSite").checked;
  for(const [id,key] of Object.entries({announcementFollowup:"followup_enabled",announcementWhenreset:"whenreset_enabled",announcementNextreset:"nextreset_enabled",announcementOfficial:"official_changelog_enabled",announcementFallback:"original_fallback_enabled"}))cfg[key]=$(id).checked;
  cfg.followup_start_delay_minutes=Number($("announcementStartDelay").value);cfg.followup_unknown_hours=Number($("announcementUnknownDelay").value);
  cfg.authors=Array.from(document.querySelectorAll("[data-announcement-author]")).map(row=>{const value={};for(const input of row.querySelectorAll("[data-author-field]")){const key=input.dataset.authorField;value[key]=input.type==="checkbox"?input.checked:input.value.trim();if(["identity_evidence","reset_samples"].includes(key))value[key]=value[key]?value[key].split(/\s+/):[]}return value}).filter(row=>row.handle||row.user_id);

@@ -80,6 +80,11 @@ def recover(reason: str, *, now: float | None = None) -> dict:
     if not reserved:
         return {"ok": True, "deduped": True, "reason": "event-cooldown"}
 
+    try:
+        from . import gmail_service
+        gmail_service.recovery_hint(current)
+    except Exception:
+        pass  # A Gmail-local failure never blocks gold/news recovery.
     gold_summary = {"ok": False, "action": "failed"}
     news_summary = None
     try:

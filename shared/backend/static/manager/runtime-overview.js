@@ -5,7 +5,7 @@
   const stages={transport:'模型请求',response_usage:'用量返回',response_choices:'模型返回',response_finish:'输出完整性',response_json:'JSON解析',event_validation:'事件核验',source_request:'来源请求',generation_validation:'生成与终检'};
   function node(tag, content, className) { const el=document.createElement(tag);if(content!==undefined)el.textContent=content;if(className)el.className=className;return el; }
   function fact(list, label, value) {const row=node('div');row.append(node('dt',label),node('dd',value));list.append(row);}
-  function when(at) {return at?new Date(Number(at)*1000).toLocaleString('zh-CN',{hour12:false}):'未知（未记录）';}
+  function when(at) {return at?new Date(Number(at)*1000).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'}):'未知（未记录）';}
   function render(data) {
     const facts=document.getElementById('runtimeFacts'),feeds=document.getElementById('runtimeFeeds');facts.replaceChildren();feeds.replaceChildren();
     if(!data){document.getElementById('runtimeFeedback').textContent='运行状态暂不可读，请刷新重试';return;}
@@ -53,7 +53,7 @@
         fact(detail,'下一次恢复',item.recovery?.state==='waiting_network'?'等待网络恢复；仍沿用本期调用预算':item.retry?.next_at?`${when(item.retry.next_at)} 后按当期窗口检查`:'原日程检查最新应出刊期；不补发全部旧刊');
         if(item.source_recovery)fact(detail,'无模型补刊',item.source_recovery.state==='published'?'已用通过终检的来源原文补刊':'无合格来源，保留旧期；不重新分配模型次数');
       }
-      if(key==='announcements'){fact(detail,'最近查询成功',when(item.success_at));fact(detail,'发布与接收',labels[item.publication]||'未知');}
+      if(key==='announcements'){fact(detail,'采用来源',({ai_resets_shared_api:'中文站共享上游（同源合并）',ai_resets_shared_api_prediction:'中文站共享上游的预测（不是确认）',verified_subscription_email:'已核验订阅邮件'})[item.adopted_source]||'可信公开原文');for(const [channel,record] of Object.entries(item.channels||{})){fact(detail,channel==='site'?'中文站共享源检查':'Gmail检查',`${when(record.checked_at)} · ${record.result||'尚未检查'}${record.reason?' · '+record.reason:''}`);}fact(detail,'最近查询成功',when(item.success_at));fact(detail,'发布与接收',labels[item.publication]||'未知');}
       card.append(detail);
       const failure=node('details');failure.append(node('summary','查看状态原因'));
       let explanation=item.failure_rule?`${reasons[item.failure_rule]||(/^http_\d{3}$/.test(item.failure_rule)?'来源返回 HTTP '+item.failure_rule.slice(5):'生成或分析校验未通过')}；阶段 ${stages[item.failure_stage]||item.failure_stage||'未知'}；规则 ${item.failure_rule}${item.failure_field?`；字段 ${item.failure_field}`:''}`:item.result==='analysis_failed'?`分析未成功：${item.analysis_result||'旧记录未保存具体失败字段'}。进入设备与运行查看完整分析记录。`:item.result==='received'?'这是本机用户确认，不代表自动检测到账，也不会操作你的重置机会。':item.result==='selected'?'预告来自公开原文；适用套餐与时间按原文校验，实际到账以账户为准。':item.result==='original_pending'?'辅助线索尚未核到可信作者原文，暂不作为有效预告。':item.result==='pending_analysis'?'原文已保留在队列中，等待既有分析预算与重试时段。':item.result==='stale'?'仍保留最近有效数据；本机记录已超出新鲜期。':item.result==='failed'?'本期生成或终检未通过。上期内容已保留；请到内容管理核对任务与来源。':item.result==='unknown'||item.result==='state_unavailable'?'证据不足，未推测为成功。': '当前结果来自已有本机记录；没有记录的检查时间显示未知。';
@@ -69,7 +69,7 @@
           fact(group,'时区依据',row.timezone?`${row.timezone} · ${row.timezone_basis==='verified_same_event_context'?'已验证同事件上下文':'原文或已验证上下文'}`:'原文未注明，不推测作者时区');
           fact(group,'本地显示期限',when(row.display_until));
           if(row.retention_basis==='round_reference_ambiguous')fact(group,'未闭环原因','原文未明确完成哪一轮，不据此关闭下一轮计划');
-          if(row.retention_basis==='unknown_tomorrow_civil_envelope')fact(group,'期限说明','按明日日期范围有界保留，最长72小时；不是官方截止时间');
+          if(row.retention_basis==='unknown_tomorrow_civil_envelope')fact(group,'期限说明','按明日日期范围有界保留，最长48小时；不是官方截止时间');
           if(row.retention_basis==='approximate_target_plus_6h')fact(group,'期限说明','约定时间后保留6小时，不代表已经完成');
           for(const quote of row.evidence||[])fact(group,'原文依据',quote);
           if(row.source_url){try{const url=new URL(row.source_url);if(url.protocol==='https:'&&!url.username&&!url.password){const source=node('a',row.outcome==='active'?'查看此预告原文':'查看此历史原文');source.href=url.href;source.target='_blank';source.rel='noreferrer noopener';group.append(source);}}catch(_error){}}

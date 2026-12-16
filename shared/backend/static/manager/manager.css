@@ -67,3 +67,10 @@ label>span,.status-strip p,.checks li{color:var(--ink)}label>span{font-size:13px
 .diagnostic-panel{margin-bottom:24px}.diagnostic-panel>summary{cursor:pointer;font-weight:600}.diagnostic-panel>p:first-of-type{margin-top:20px}.diagnostic-panel>summary:focus-visible{outline:2px solid currentColor;outline-offset:4px}
 
 #networkEvidence{margin-top:20px}#networkEvidence details{margin:18px 0}#networkEvidence summary{cursor:pointer}.network-history{padding-inline-start:24px}.network-history li{padding:8px 0}.network-history p{margin:6px 0;overflow-wrap:anywhere}#networkEvidence summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
+/* Gmail setup keeps checkbox geometry independent of full-width inputs. */
+.gmail-panel label{display:grid;gap:6px;margin:14px 0}
+.gmail-panel .gmail-check{display:flex;flex-direction:row;align-items:flex-start;gap:9px}
+.gmail-panel .gmail-check input{width:18px;height:18px;min-width:18px;flex:0 0 18px;margin:3px 0 0}
+.gmail-panel input:not([type="checkbox"]){font-size:16px}
+.gmail-panel .fine{font-size:14px;line-height:1.6}

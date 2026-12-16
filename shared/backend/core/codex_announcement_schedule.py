@@ -8,6 +8,9 @@ BJ = timezone(timedelta(hours=8))
 DEFAULTS = {
     "enabled": False,
     "analysis_enabled": False,
+    "max_display_hours": 48,
+    "reset_site_enabled": False,
+    "gmail_enabled": False,
     "target_handle": "thsottiaux",
     "target_user_id": "1953337039510003712",
     "active_minutes": 60, "light_minutes": 120,
@@ -40,14 +43,14 @@ def validate(config: dict, errors: list[str]) -> None:
         errors.append(prefix + ": expected object"); return
     if not isinstance(section.get("enabled"), bool):
         errors.append(prefix + ".enabled: expected true or false")
-    for key in ('whenreset_enabled','nextreset_enabled','analysis_enabled','followup_enabled','original_fallback_enabled','official_changelog_enabled'):
+    for key in ('gmail_enabled','reset_site_enabled','whenreset_enabled','nextreset_enabled','analysis_enabled','followup_enabled','original_fallback_enabled','official_changelog_enabled'):
         if not isinstance(section.get(key),bool): errors.append(prefix+'.'+key+': expected true or false')
     if not isinstance(section.get("target_handle"), str) or not re.fullmatch(r"[A-Za-z0-9_]{1,15}", section.get("target_handle", "")):
         errors.append(prefix + ".target_handle: expected public handle, no URL or @")
     if not isinstance(section.get("target_user_id"), str) or not re.fullmatch(r"[0-9]{5,24}", section.get("target_user_id", "")):
         errors.append(prefix + ".target_user_id: expected stable public numeric user id")
     ranges = {key: (10, 1440) for key in ("active_minutes", "light_minutes", "low_active_minutes", "low_light_minutes")}
-    ranges.update(low_remaining_percent=(0, 100), near_window_minutes=(30, 720),
+    ranges.update(max_display_hours=(1,48),low_remaining_percent=(0, 100), near_window_minutes=(30, 720),
                   followup_start_delay_minutes=(1,120),followup_unknown_hours=(1,24),source_request_budget=(4,20),
                   auxiliary_interval_minutes=(120,1440),auxiliary_timeout_seconds=(2,10),auxiliary_max_links=(1,12),
                   near_interval_minutes=(10, 120), urgent_window_minutes=(1, 120),

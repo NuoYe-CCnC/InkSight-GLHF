@@ -318,16 +318,16 @@ struct MenuAnnouncement: Decodable, Equatable {
               revision?.range(of: "^[a-f0-9]{24}$", options: .regularExpression) != nil else { return false }
         let extended = schema == 4 && retentionVersion == 1
         if schema == 4 {
-            guard extended, let origin=expiryOriginAt, origin.isFinite, origin==publishedAt,
-                  expiresAt<=origin+72*3600, displayUntil==expiresAt, completionState=="not_confirmed" else { return false }
+            guard extended, let origin=expiryOriginAt, origin.isFinite, 0<origin, origin<=publishedAt,
+                  expiresAt<=origin+48*3600, displayUntil==expiresAt, completionState=="not_confirmed" else { return false }
         }
         if timeType == "exact" {
-            return targetAt.map { $0.isFinite && (extended ? $0 <= expiresAt && expiresAt <= $0+6*3600 : validUntil <= $0 && $0 == expiresAt) } == true && ["at","before"].contains(timeRelation)
+            return targetAt.map { $0.isFinite && (extended ? (expiryOriginAt ?? publishedAt) <= $0 && $0 <= (expiryOriginAt ?? publishedAt)+14*86400 && expiresAt <= $0+6*3600 : validUntil <= $0 && $0 == expiresAt) } == true && ["at","before"].contains(timeRelation)
         }
         guard targetAt == nil else { return false }
         if schema >= 3 && timeType == "window", let lo=rangeStartAt, let hi=rangeEndAt { return lo.isFinite && hi.isFinite && publishedAt<=lo && lo<hi && hi==expiresAt }
         if timeType == "unknown" {
-            return expiryOriginAt.map { $0.isFinite && 0 < $0 && $0 <= publishedAt && expiresAt <= $0 + (extended ? 72*3600 : 86400) } ?? false
+            return expiryOriginAt.map { $0.isFinite && 0 < $0 && $0 <= publishedAt && expiresAt <= $0 + (extended ? 48*3600 : 86400) } ?? false
         }
         if timeType == "date_range", let lo = rangeStartAt, let hi = rangeEndAt,
            lo.isFinite, hi.isFinite, 0 < lo, lo < hi, hi == expiresAt, hi-lo <= 25*3600 {
