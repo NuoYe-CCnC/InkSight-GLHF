@@ -29,7 +29,7 @@ func phrases(_ text:String) -> [Phrase] {
  return out
 }
 func subscriptionProducts(_ s:String)->[String] {
- guard let re=try? NSRegularExpression(pattern:"ChatGPT\\s*(?:Go|Plus|Pro(?:\\s*(?:Lite|100|200|500))?)(?![A-Za-z0-9])",options:.caseInsensitive) else{return []}
+ guard let re=try? NSRegularExpression(pattern:"ChatGPT\\s*(?:Go|Plus|Pro(?:\\s*(?:Lite|Max|[1-9][0-9]{0,5}(?![0-9年月日])))?)(?![A-Za-z0-9])",options:.caseInsensitive) else{return []}
  return Array(Set(re.matches(in:s,range:NSRange(s.startIndex...,in:s)).compactMap{m in
   Range(m.range,in:s).map{String(s[$0]).replacingOccurrences(of:"\\s+",with:" ",options:.regularExpression)}
  })).sorted()
@@ -40,6 +40,15 @@ func subscriptionFamily(_ s:String)->String? {
  if v.range(of:"Plus",options:.caseInsensitive) != nil{return "PLUS"}
  if v.range(of:"Pro",options:.caseInsensitive) != nil{return "PRO"}
  return "GO"
+}
+func subscriptionKey(_ s:String)->String? {
+ let values=subscriptionProducts(s);guard values.count==1,let value=values.first,let family=subscriptionFamily(value) else{return nil}
+ guard family=="PRO" else{return family}
+ let compact=value.replacingOccurrences(of:"\\s+",with:"",options:.regularExpression).lowercased()
+ if compact.hasSuffix("lite"){return "PRO 100"}
+ if compact.hasSuffix("max"){return "PRO 500"}
+ if let re=try? NSRegularExpression(pattern:"[1-9][0-9]{0,5}$"),let m=re.firstMatch(in:compact,range:NSRange(compact.startIndex...,in:compact)),let range=Range(m.range,in:compact){return "PRO "+String(compact[range])}
+ return "PRO"
 }
 func bindProduct(_ p:Phrase,_ label:String)->Phrase? {
  let values=subscriptionProducts(label);guard values.count==1,let product=values.first else{return nil}
@@ -76,10 +85,13 @@ func rowCandidate(_ n:Node) -> (Phrase,String)? {
 }
 typealias SubscriptionRow = (Phrase,String,[Int],String,String)
 func matchingSubscriptionRows(_ rows:[SubscriptionRow],_ target:String?)->[SubscriptionRow] {
- rows.filter{target == nil || subscriptionFamily($0.0.product)==subscriptionFamily(target!)}
+ rows.filter{row in
+  guard let target=target,let expected=subscriptionKey(target) else{return target==nil}
+  return expected=="PRO" ? subscriptionFamily(row.0.product)=="PRO" : subscriptionKey(row.0.product)==expected
+ }
 }
 func distinctSubscriptionRows(_ rows:[SubscriptionRow])->Int {
- Set(rows.map{$0.0.product.lowercased()+"|"+$0.0.wording+"|"+$0.3}).count
+ Set(rows.map{(subscriptionKey($0.0.product) ?? $0.0.product.lowercased())+"|"+$0.0.wording+"|"+$0.3}).count
 }
 struct Scan {
  var result:[String:Any]=[:];var phrase:Phrase?=nil;var interrupted=false
@@ -474,6 +486,15 @@ final class AppleSubscriptionReader {
   check("Pro unavailable does not select old Plus",matchingSubscriptionRows([coexisting[0]],"ChatGPT Pro").isEmpty)
   let otherDate=directCandidate("ChatGPT Pro 2月17日续期")!
   check("two current Pro dates remain ambiguous",distinctSubscriptionRows(matchingSubscriptionRows(coexisting+[(otherDate,"row",[2],"renewing",otherDate.wording)],"ChatGPT Pro"))==2)
+  for tier in [100,200,500,700,1000,999999] {
+   let row=directCandidate("ChatGPT Pro \(tier) 2027年1月16日续期")!
+   check("exact tier identity \(tier)",subscriptionKey(row.product)=="PRO \(tier)")
+   let wrong=tier==100 ? 200 : 100
+   check("other tier excluded \(tier)",matchingSubscriptionRows([(row,"row",[0],"renewing",row.wording)],"ChatGPT Pro \(wrong)").isEmpty)
+  }
+  check("calendar year is not Pro tier",directCandidate("ChatGPT Pro 2027年1月16日续期")?.product=="ChatGPT Pro")
+  check("three Pro tiers exact selection",matchingSubscriptionRows([100,200,500].map{v in let p=directCandidate("ChatGPT Pro \(v) 1月16日续期")!;return (p,"row",[v],"renewing",p.wording)},"ChatGPT Pro 200").map{$0.0.product}==["ChatGPT Pro 200"])
+  check("generic Pro does not pretend known tier",matchingSubscriptionRows([(directCandidate("ChatGPT Pro 1月16日续期")!,"row",[0],"renewing","")],"ChatGPT Pro 100").isEmpty)
   check("other product rejected",directCandidate("Other Product 4月12日续期")==nil)
   check("invalid calendar date rejected",directCandidate("ChatGPT Plus 2月30日续期")==nil)
   check("two different dates rejected",directCandidate("ChatGPT Plus 4月12日续期 5月12日续期")==nil)

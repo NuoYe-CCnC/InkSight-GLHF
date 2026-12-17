@@ -95,6 +95,8 @@ def activity_snapshot(ai: dict | None) -> dict | None:
     if resets_at is None or expiry is None or cny is None or usd is None:
         return None
     plan = str(member.get("plan") or ai.get("plan") or "").strip().upper()
+    from .subscription_product import family
+    plan = family(plan) or plan  # tier label refinement alone is visual, not usage
     valid_until = str(member.get("valid_until_date") or ai.get("valid_until_date") or "").strip()
     if not plan:
         return None

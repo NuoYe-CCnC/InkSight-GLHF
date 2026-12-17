@@ -81,3 +81,9 @@ AI 页 `screen.pages.ai.membership` 与 `member.subscription` 为同一 schema=1
 Go 同样按明确的个人 Apple 产品行绑定日期。Business（含旧称 Team）、Enterprise / Edu 属工作区账单路径，本功能不自动读取管理员账单或借用个人 Apple 日期；管理页会提示到工作区账单核对。Go 已加入手动套餐选项，现有配置不自动改写。依据：[Go 说明](https://help.openai.com/en/articles/11989085-what-is-chatgpt-go)、[官方账单渠道](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform)。
 
 2026-12-17后端热修订：上述手动规则已在源码和日常运行后端生效；正式test.37 App签名未改，避免重复授权。原公开test.37完整App附件保持冻结，尚不含该后端热修订；后续累计包再合并，不把源码更新冒充附件已更新。
+
+## test.38：PRO精确档位
+
+后台同时保存套餐系列、具体数字档位、稳定身份键、原始来源与映射依据：官方Codex wire prolite→PRO100，pro→PRO200，promax→PRO500（[官方源码](https://github.com/openai/codex/blob/main/codex-rs/tui/src/subscription.rs)，核对2026-12-17）。裸Apple“ChatGPT Pro”仅说明系列，不据此猜200。明确数字的新档位按正整数1—999999保存、发布、匹配；未知名称保留原始采样并待确认，不套旧档位日期。同系列跨档与读取途中换档都要重新匹配，公共“Pro”公告仍按系列适用；档位文字细化不会单独触发用量切页。
+
+配置可选PRO100/200/500，原PRO配置仍兼容；文件中的未来明确数字档位会在表单保留，不会因不在固定下拉列表被清空。两页既有布局不改，旧固件动态plan标签在原宽度与字号规则内显示。test38完整包纳入此前手动60秒冷却热修订；原test37资产保持历史冻结。

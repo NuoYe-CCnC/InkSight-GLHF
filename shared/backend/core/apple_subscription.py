@@ -26,7 +26,9 @@ def _plan(now):
 
 
 def _target(now):
-    return products.product(_plan(now))
+    from .manual_settings import member
+    info = products.current_identity(member(), now=now) or {}
+    return None if info.get('basis') == 'unrecognized_variant_no_tier' else products.product(_plan(now))
 
 
 def status(*, now=None, config=None):
@@ -40,13 +42,13 @@ def status(*, now=None, config=None):
         plan = _plan(now)
         if enabled and target is None:
             due = dict(due=False, reason='workspace_billing' if plan in {'BUSINESS', 'TEAM', 'ENTERPRISE', 'EDU'} else 'unsupported_plan', next_at=None)
-        matched = bool(record and target and products.family(record.get('product')) == products.family(target))
+        matched = bool(record and target and products.matches(target, record.get('product')))
         label = '待首次读取'
         if matched:
-            label = ('已到期' if record.get('displayed_state') == 'expired' else
+            label = (plan + ' · ' if plan else '') + ('已到期' if record.get('displayed_state') == 'expired' else
                      '有效至' if record.get('action_word') in {'到期', 'Expires'} else '续订日') + ' ' + record['display_date']
         if record and not matched:
-            label = (products.family(plan) or '当前套餐') + ' · 日期待确认（历史记录不匹配）'
+            label = (plan or '当前套餐') + ' · 日期待确认（历史记录不匹配）'
         if s.get('stale_since') or due['reason'] == 'date_needs_confirmation':
             label += ' · 待确认'
         elif record and record.get('displayed_state')!='expired' and record.get('schedule_anchor') and record['schedule_anchor']['date']<schedule.datetime.fromtimestamp(now,schedule.BJ).date().isoformat():
@@ -69,7 +71,7 @@ def status(*, now=None, config=None):
                  '最近读取成功' if s.get('last_result')=='success' else '按日程等待检查')
         return dict(enabled=enabled, label=label, summary=summary, record=record, last_success_at=s.get('last_success_at'),
                     last_attempt_at=s.get('last_attempt_at'), next_check_at=due.get('next_at'),
-                    target_product=target, target_plan=plan, last_manual_request=manual,
+                    target_product=target, target_plan=plan, target_identity=products.describe(plan), last_manual_request=manual,
                     state=due['reason'], last_result=s.get('last_result'), source='Apple 官方订阅页',
                     busy=s.get('job', {}).get('status') in {'queued', 'running'}, last_error=s.get('last_error'))
     except state_store.StateStoreError:
@@ -156,8 +158,8 @@ def complete(job_id, result, *, now=None):
                      and result.get('force_termination_used') is False
                      and result.get('probe_bundle') == 'cc.nuoye.inksight'
                      and products.family(row.get('product')) is not None
-                     and products.family(row.get('product')) == products.family(job.get('target_product'))
-                     and products.family(job.get('target_product')) == products.family(_target(now))
+                     and products.matches(job.get('target_product'), row.get('product'))
+                     and products.matches(_target(now), row.get('product'))
                      and row.get('action_word') in {'续期', '续订', '到期', 'Renews', 'Expires', 'Expired'}
                      and isinstance(row.get('display_date'), str) and len(row['display_date']) < 50
                      and schedule.date_parts(row['display_date']) is not None)
@@ -165,6 +167,8 @@ def complete(job_id, result, *, now=None):
             outcome = 'untrusted_or_mismatched_subscription_result'
         if confirmed:
             safe = {k: row.get(k) for k in ('product', 'display_date', 'action_word', 'renewal_or_expiry_wording')}
+            identity = products.describe(row.get('product'))
+            safe.update(product_key=identity['key'], plan_family=identity['family'], pro_tier=identity['tier'])
             safe['state_wording']=str(result.get('state_wording') or safe['renewal_or_expiry_wording'])[:120]
             safe['displayed_state'] = result.get('displayed_state') or ('expired' if row['action_word'] == 'Expired' else 'unknown')
             safe.update(source='Apple 官方订阅页', source_precision_only=True, observed_at=now)

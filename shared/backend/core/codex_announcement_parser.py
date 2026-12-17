@@ -33,7 +33,8 @@ def normalize_plan(value) -> str | None:
     if not isinstance(value, str):
         return None
     text = value.strip().lower()
-    if re.fullmatch(r"pro(?:[ _-]?(?:100|200))?", text):
+    from .subscription_product import family
+    if family(text) == "PRO":
         return "pro"
     if text == "team":
         return "business"

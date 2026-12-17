@@ -77,10 +77,10 @@ def test_exact_product_family(raw,expected):
 def test_fresh_plan_is_not_a_date_or_billing_channel_and_stale_no_override(setup):
     t=at('2026-12-17T15:00')
     dc.record_success('ai.codex',{'plan':'prolite'},now=t)
-    assert p.current_plan({'plan':'PLUS'},now=t+30)=='PRO'
+    assert p.current_plan({'plan':'PLUS'},now=t+30)=='PRO 100'
     assert p.current_plan({'plan':'PLUS'},now=t-1)==''
     assert p.current_plan({'plan':'PLUS'},now=t+86400)==''
-    assert p.current_plan({'plan':'PLUS'},now=t+86400,allow_last_known=True)=='PRO'
+    assert p.current_plan({'plan':'PLUS'},now=t+86400,allow_last_known=True)=='PRO 100'
     assert m.effective_member({'plan':'PRO'},enabled=True,state=state(),now=t)['subscription']['date'] is None
 
 
@@ -101,8 +101,8 @@ def test_fresh_runtime_plan_projection_does_not_reuse_manual_plus_date(setup,mon
     monkeypatch.setattr('core.operator_config.load_effective',lambda:type('C',(),{'config':{'apple_subscription':{'enabled':True}}})())
     monkeypatch.setattr(a,'_load',lambda:state())
     value=rs.member_config()
-    assert value['plan']=='PRO' and value['subscription']['date'] is None
-    assert m.line({'plan':value['plan'],'membership':value['subscription']})=='PRO · 待确认'
+    assert value['plan']=='PRO 100' and value['subscription']['date'] is None
+    assert m.line({'plan':value['plan'],'membership':value['subscription']})=='PRO 100 · 待确认'
 
 
 @pytest.mark.parametrize('plan,product',[('GO','ChatGPT Go'),('PLUS','ChatGPT Plus'),('PRO','ChatGPT Pro')])
@@ -146,5 +146,5 @@ def test_stale_account_sample_cannot_resurrect_manual_plus_date(setup,monkeypatc
     monkeypatch.setattr('core.operator_config.load_effective',lambda:type('C',(),{'config':{'apple_subscription':{'enabled':True}}})())
     pro=state();pro['record']['product']='ChatGPT Pro';monkeypatch.setattr(a,'_load',lambda:pro)
     value=rs.member_config()
-    assert value['plan']=='PRO' and value['plan_current'] is False
+    assert value['plan']=='PRO 100' and value['plan_current'] is False
     assert value['subscription']['date'] is None and value['subscription']['needs_confirmation']

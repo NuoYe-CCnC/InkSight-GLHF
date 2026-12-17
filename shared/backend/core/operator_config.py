@@ -711,8 +711,8 @@ def validate_config(config: dict) -> list[str]:
     if not isinstance(member, dict):
         errors.append("codex_member: expected object")
     elif member:
-        if member.get("plan") not in ("FREE", "GO", "PLUS", "PRO", "BUSINESS", "ENTERPRISE"):
-            errors.append("codex_member.plan: expected FREE, GO, PLUS, PRO, BUSINESS, or ENTERPRISE")
+        if member.get("plan") not in ("FREE", "GO", "PLUS", "PRO", "BUSINESS", "ENTERPRISE") and not (isinstance(member.get("plan"), str) and re.fullmatch(r"PRO [1-9][0-9]{0,5}", member["plan"])):
+            errors.append("codex_member.plan: expected FREE, GO, PLUS, PRO, PRO <positive tier up to 6 digits>, BUSINESS, or ENTERPRISE")
         if member.get("renewal_status") not in ("active", "cancelled", "expired", "unknown"):
             errors.append("codex_member.renewal_status: expected active, cancelled, expired, or unknown")
         _parse_date(member.get("valid_until_date"), "codex_member.valid_until_date", errors)

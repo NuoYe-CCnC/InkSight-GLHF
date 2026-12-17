@@ -24,11 +24,14 @@ def effective_member(manual, *, enabled=None, state=None, now=None):
     now = time.time() if now is None else now
     record = state.get('record') or {}
     parts = schedule.date_parts(record.get('display_date', ''))
-    target = products.family(result.get('plan'))
-    source_product = products.family(record.get('product'))
+    source_product = products.describe(record.get('product')) or {}
     # A previous Plus observation is history, never a Pro billing date.
-    matched = bool(products.product(source_product) and (not result.get('plan') or source_product == target))
+    matched = bool(products.product(record.get('product')) and (not result.get('plan') or products.matches(result.get('plan'), record.get('product'))))
     trusted = record.get('source') == 'Apple 官方订阅页' and bool(parts) and matched and result.get('plan_current', True) is True
+    if trusted and source_product.get('tier') is not None:
+        result['plan'] = source_product['label']
+    identity = products.describe(result.get('plan')) or {}
+    result.update(plan_family=identity.get('family'), pro_tier=identity.get('tier'), plan_key=identity.get('key'))
     action = record.get('action_word') if trusted else None
     expired = trusted and record.get('displayed_state') == 'expired'
     dtype = ('valid_until' if expired or action in {'到期', 'Expires', 'Expired'} else
@@ -50,6 +53,7 @@ def effective_member(manual, *, enabled=None, state=None, now=None):
                      state.get('retry_pending') or state.get('blocked') or read_status == 'failed' or
                      (anchor_old and not expired))
     info = dict(schema=1, source='apple_subscription', product=record.get('product') if trusted else None,
+                plan_family=identity.get('family'), pro_tier=identity.get('tier'), product_key=source_product.get('key') if trusted else None,
                 date_type=dtype,
                 state='expired' if expired else 'renewing' if dtype == 'renewal' else
                 'valid_until' if dtype == 'valid_until' else 'unknown',

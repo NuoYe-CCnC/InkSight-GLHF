@@ -23,6 +23,8 @@ ROOT_FILES = (
 )
 EXACT_FILES = (
     "docs/GMAIL_AND_RESET_SITE.zh-CN.md", "docs/GMAIL_AND_RESET_SITE.en.md",
+    "docs/releases/v0.1.0-test.38.zh-CN.md", "docs/releases/v0.1.0-test.38.en.md",
+    "shared/backend/tests/test_pro_tiers38.py",
     "docs/releases/v0.1.0-test.37.zh-CN.md", "docs/releases/v0.1.0-test.37.en.md",
     "docs/releases/v0.1.0-test.36.zh-CN.md", "docs/releases/v0.1.0-test.36.en.md",
     "shared/backend/tests/test_reset_site36.py", "shared/backend/tests/test_gmail_oauth36.py", "shared/backend/tests/test_gmail_notices36.py",

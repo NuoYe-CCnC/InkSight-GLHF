@@ -87,7 +87,7 @@ def member_config() -> dict:
             logger.warning("member_config 读取失败: %s", e)
             _member_cache = {}
     from .membership import effective_member
-    from .subscription_product import current_plan
+    from .subscription_product import current_plan, current_identity
     member = dict(_member_cache or {})
     from .operator_config import load_effective
     enabled = load_effective().config.get('apple_subscription', {}).get('enabled', False)
@@ -95,6 +95,11 @@ def member_config() -> dict:
     if enabled:
         member['plan'] = plan or current_plan(member, allow_last_known=True) or '会员'
         member['plan_current'] = bool(plan)
+        info = current_identity(member, allow_last_known=True) or {}
+        if info.get('basis') == 'unrecognized_variant_no_tier':
+            member['plan_current'] = False
+        member.update(plan_family=info.get('family'), pro_tier=info.get('tier'), plan_key=info.get('key'),
+                      plan_raw=info.get('raw'), plan_basis=info.get('basis'))
     return effective_member(member)
 
 
