@@ -47,17 +47,16 @@ def test_account_plan_change_before_callback_rejects_date(setup,monkeypatch):
     assert not a.complete(job['id'],result(extracted=row),now=t+10)['ok']
 
 
-def test_manual_backoff_is_retained_and_visible_not_new_reader_failure(setup):
+def test_explicit_manual_bypasses_old_failure_backoff_without_erasing_failure(setup):
     t=at('2026-12-17T14:25');s=dict(state(),schema=1);s.update(last_result='failed',last_attempt_at=t,
         next_allowed_at=t+21600,last_error='foreground_changed_preserved_no_cleanup')
     state_store.write_json(a.STATE_FILE,s)
     reply=a.request(manual=True,now=t+3600)
-    assert reply==dict(accepted=False,reason='backoff',next_check_at=t+21600)
+    assert reply['accepted']
     now=a._load();assert now['last_attempt_at']==t and now['last_error']==s['last_error']
-    assert now['last_manual_request']==dict(at=t+3600,accepted=False,reason='backoff')
-    assert '20:25' in a.status(now=t+3601)['summary']
-    assert a.claim(now=t+3602) is None
-    assert a.request(manual=True,now=t+21600)['accepted']
+    assert now['last_manual_request']['accepted'] and now['last_manual_request']['reason']=='manual'
+    assert now['next_allowed_at']==t+21600
+    assert a.claim(now=t+3601)['target_product']=='ChatGPT Pro'
 
 
 @pytest.mark.parametrize('outcome', ['target_product_not_found','ambiguous_target_product',

@@ -160,7 +160,7 @@ EXACT_FILES = (
     "shared/tools/app/macos/AppleSubscriptionReader.swift",
     "shared/backend/tests/test_automation_schedule.py",
     "shared/backend/tests/test_apple_subscription.py",
-    "shared/backend/tests/test_pro_renewal37.py", "shared/backend/tests/test_apple_reader_native37.py",
+    "shared/backend/tests/test_apple_manual_cooldown.py", "shared/backend/tests/test_pro_renewal37.py", "shared/backend/tests/test_apple_reader_native37.py",
     "shared/backend/tests/test_membership_sync.py",
     "shared/backend/tests/test_announcement_automation.py",
     "docs/APPLE_SUBSCRIPTION_AND_FORECASTS.zh-CN.md",

@@ -5,6 +5,7 @@ import re
 
 BJ = ZoneInfo('Asia/Shanghai')
 HOUR = 3600
+APPLE_MANUAL_COOLDOWN = 60
 
 def daily_slot(now):
     local = datetime.fromtimestamp(now, BJ)
@@ -83,11 +84,13 @@ def apple_due(state, now, enabled=True, manual=False):
         return dict(due=False, reason='disabled', next_at=None)
     if state.get('job', {}).get('status') in {'queued', 'running'}:
         return dict(due=False, reason='in_progress', next_at=state['job'].get('lease_until'))
-    block = max(state.get('next_allowed_at', 0), 0 if manual else state.get('skip_until', 0))
+    block = (max(state.get('manual_next_allowed_at', 0),
+                 state.get('last_attempt_at', 0) + APPLE_MANUAL_COOLDOWN if state.get('last_attempt_at') else 0)
+             if manual else max(state.get('next_allowed_at', 0), state.get('skip_until', 0)))
     if state.get('blocked'):
         return dict(due=False, reason=state['blocked'], next_at=None)
     if manual:
-        return dict(due=now >= block, reason='manual' if now >= block else 'backoff', next_at=max(now, block))
+        return dict(due=now >= block, reason='manual' if now >= block else 'manual_cooldown', next_at=max(now, block))
     record = state.get('record') or {}
     if not record:
         at = max(block, state.get('last_attempt_at', 0) + 6 * HOUR if state.get('last_attempt_at') else 0)

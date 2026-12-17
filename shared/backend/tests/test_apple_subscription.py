@@ -37,10 +37,10 @@ def test_test_app_identity_cannot_seed_formal_state():
 def test_failures_and_skips_do_not_overwrite_last_confirmed(outcome,attempt,cleanup):
     t=at('2026-11-04T15:00');job=claim(t);s.complete(job['id'],result(),now=t+10)
     old=s._load()['record']
-    assert s.request(manual=True,now=t+20)['accepted']
-    job=claim(t+21)
+    assert s.request(manual=True,now=t+80)['accepted']
+    job=claim(t+81)
     r=result(outcome=outcome,official_url_count=attempt,normal_cleanup_complete=cleanup)
-    assert not s.complete(job['id'],r,now=t+30)['ok']
+    assert not s.complete(job['id'],r,now=t+90)['ok']
     current=s._load();assert current['record']==old and current['last_success_at']==t+10
     if 'permission' in outcome or 'authentication' in outcome:
         assert current['blocked']
@@ -62,3 +62,4 @@ def test_stale_result_and_crashed_reader_do_not_reopen_immediately():
     assert s.claim(now=t+101) is None
     assert s._load()['record'] is None and s._load()['retry_pending']
     assert not s.request(manual=True,now=t+102)['accepted']
+    assert s.request(manual=True,now=t+161)['accepted']

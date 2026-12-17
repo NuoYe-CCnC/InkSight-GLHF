@@ -88,9 +88,10 @@ def test_failures_do_not_extend_dense_window_beyond72h():
     assert not a.apple_due(s,t+79*3600)['due']
     assert a.apple_due(s,t+72*3600+7*86400)['due']
 
-def test_failed_read_retries_not_success_and_backoff_applies_to_manual():
+def test_failed_read_auto_backoff_does_not_block_explicit_manual():
     s=seeded();s.update(retry_pending=True,next_allowed_at=at('2026-11-05T10:00'))
-    assert not a.apple_due(s,at('2026-11-05T09:59'),manual=True)['due']
+    assert a.apple_due(s,at('2026-11-05T09:59'),manual=True)['due']
+    assert not a.apple_due(s,at('2026-11-05T09:59'))['due']
     assert a.apple_due(s,at('2026-11-05T10:00'))['due']
 
 @pytest.mark.parametrize('stamp,slot',[('2026-11-04T05:59','2026-11-03@06:00'),('2026-11-04T06:00','2026-11-04@06:00'),('2026-11-09T13:00','2026-11-09@06:00')])

@@ -52,12 +52,12 @@ def status(*, now=None, config=None):
         elif record and record.get('displayed_state')!='expired' and record.get('schedule_anchor') and record['schedule_anchor']['date']<schedule.datetime.fromtimestamp(now,schedule.BJ).date().isoformat():
             label += ' · 状态待确认'
         manual = s.get('last_manual_request') or {}
-        manual_wait = (manual.get('reason') == 'backoff' and manual.get('at', 0) >= s.get('last_attempt_at', 0) and now < s.get('next_allowed_at', 0))
+        manual_wait = (manual.get('reason') == 'manual_cooldown' and now < manual.get('next_at', 0))
         reason=s.get('last_error') or due['reason']
         summary=('已关闭' if not enabled else '正在检查' if due['reason']=='in_progress' else
                  '工作区套餐：请由有权限的管理员在工作区账单页核对；不读取个人 Apple 日期' if due['reason']=='workspace_billing' else
                  '当前套餐无可核对的 Apple 订阅目标' if due['reason']=='unsupported_plan' else
-                 '手动请求未执行：失败退避至 ' + schedule.datetime.fromtimestamp(s['next_allowed_at'], schedule.BJ).strftime('%m-%d %H:%M') if manual_wait else
+                 '手动查询防连点，冷却至 ' + schedule.datetime.fromtimestamp(manual['next_at'], schedule.BJ).strftime('%H:%M:%S') if manual_wait else
                  '未找到当前套餐的明确 Apple 日期；如经其他渠道订阅，请在该渠道核对' if reason == 'target_product_not_found' else
                  '返回的套餐或日期不符合当前目标，未采用' if reason == 'untrusted_or_mismatched_subscription_result' else
                  '订阅记录存在歧义，未采用日期' if reason == 'ambiguous_target_product' else
@@ -86,7 +86,8 @@ def request(*, manual=False, now=None):
         if job.get('status') == 'running' and now >= job.get('lease_until', 0):
             # A crashed reader is not success and cannot immediately relaunch UI.
             s.update(job={}, retry_pending=True, next_allowed_at=now + 6 * schedule.HOUR,
-                     last_error='reader_interrupted', last_result='failed')
+                     last_error='reader_interrupted', last_result='failed',
+                     manual_next_allowed_at=now + schedule.APPLE_MANUAL_COOLDOWN)
         if manual and s.get('blocked'):
             # User request rechecks permission/auth state once, without any OS prompt.
             s['blocked'] = None
@@ -94,10 +95,12 @@ def request(*, manual=False, now=None):
         if due['due'] and _target(now) is None:
             due = dict(due=False, reason='workspace_billing' if _plan(now) in {'BUSINESS', 'TEAM', 'ENTERPRISE', 'EDU'} else 'unsupported_plan', next_at=None)
         if manual:
-            s['last_manual_request'] = dict(at=now, accepted=bool(due['due']), reason=due['reason'])
+            s['last_manual_request'] = dict(at=now, accepted=bool(due['due']), reason=due['reason'], next_at=due.get('next_at'))
         if not due['due']:
             if s!=before:state_store.write_json(STATE_FILE, s)
             return dict(accepted=False, reason=due['reason'], next_check_at=due.get('next_at'))
+        if manual:
+            s['manual_next_allowed_at'] = now + schedule.APPLE_MANUAL_COOLDOWN
         s['job'] = dict(id=uuid.uuid4().hex, status='queued', queued_at=now, manual=manual,
                         reason=due['reason'], target_product=_target(now), lease_until=now + 120)
         state_store.write_json(STATE_FILE, s)
