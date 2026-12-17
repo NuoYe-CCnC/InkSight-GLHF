@@ -87,7 +87,15 @@ def member_config() -> dict:
             logger.warning("member_config 读取失败: %s", e)
             _member_cache = {}
     from .membership import effective_member
-    return effective_member(_member_cache or {})
+    from .subscription_product import current_plan
+    member = dict(_member_cache or {})
+    from .operator_config import load_effective
+    enabled = load_effective().config.get('apple_subscription', {}).get('enabled', False)
+    plan = current_plan(member) if enabled else None
+    if enabled:
+        member['plan'] = plan or current_plan(member, allow_last_known=True) or '会员'
+        member['plan_current'] = bool(plan)
+    return effective_member(member)
 
 
 def reload_member_config() -> dict:

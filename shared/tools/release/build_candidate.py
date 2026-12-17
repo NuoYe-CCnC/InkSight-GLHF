@@ -23,6 +23,7 @@ ROOT_FILES = (
 )
 EXACT_FILES = (
     "docs/GMAIL_AND_RESET_SITE.zh-CN.md", "docs/GMAIL_AND_RESET_SITE.en.md",
+    "docs/releases/v0.1.0-test.37.zh-CN.md", "docs/releases/v0.1.0-test.37.en.md",
     "docs/releases/v0.1.0-test.36.zh-CN.md", "docs/releases/v0.1.0-test.36.en.md",
     "shared/backend/tests/test_reset_site36.py", "shared/backend/tests/test_gmail_oauth36.py", "shared/backend/tests/test_gmail_notices36.py",
     "shared/backend/tests/test_codex_points35.py",
@@ -159,6 +160,7 @@ EXACT_FILES = (
     "shared/tools/app/macos/AppleSubscriptionReader.swift",
     "shared/backend/tests/test_automation_schedule.py",
     "shared/backend/tests/test_apple_subscription.py",
+    "shared/backend/tests/test_pro_renewal37.py", "shared/backend/tests/test_apple_reader_native37.py",
     "shared/backend/tests/test_membership_sync.py",
     "shared/backend/tests/test_announcement_automation.py",
     "docs/APPLE_SUBSCRIPTION_AND_FORECASTS.zh-CN.md",

@@ -71,3 +71,11 @@ AI 页 `screen.pages.ai.membership` 与 `member.subscription` 为同一 schema=1
 新增状态文件位于运行版本的 `shared/backend/state/`，沿用原子写入和备份：`apple_subscription.json`、`codex_announcement_analysis.json`，预告原采集状态继续使用 `codex_announcements.json`。这些是私有运行数据，不应提交公共仓库。
 
 更新由版本化运行树迁移现有配置和账本，不覆盖旧版本；回退需要先正常退出本机 App，再恢复备份 App与原版本指针。不得强制结束在途付费任务。本轮本机安装不代表 GitHub 发布、设备烧录或实屏验收。
+
+## test.37：Plus / Pro 日期隔离
+
+续期读取支持明确的 ChatGPT Plus、ChatGPT Pro（含明确标注的 Pro 档位）订阅行。当前套餐由新鲜的账户采样优先确认，采样仅用于选套餐，不提供扣款日或证明购买渠道；未开启 Apple 读取时，仍使用原手动配置。旧 Plus 日期不作为 Pro 日期，旧记录保留为历史。两种套餐并列时只核对当前目标；同一目标存在多条不同日期则不采用。没有明确的 Apple Pro 记录时显示待确认，需到实际购买渠道查看。
+
+手动请求沿用失败后至少六小时退避，不提高自动频率。被退避挡住会保存本次手动请求结果并显示可重试时间，不把旧失败冒充新读取失败。前台变化、用户接管、登录或支付提示仍会安全停止，不关闭用户已有窗口。更新后可能需重新为正式 App 开启辅助功能，配置页不依赖该权限。
+
+Go 同样按明确的个人 Apple 产品行绑定日期。Business（含旧称 Team）、Enterprise / Edu 属工作区账单路径，本功能不自动读取管理员账单或借用个人 Apple 日期；管理页会提示到工作区账单核对。Go 已加入手动套餐选项，现有配置不自动改写。依据：[Go 说明](https://help.openai.com/en/articles/11989085-what-is-chatgpt-go)、[官方账单渠道](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform)。

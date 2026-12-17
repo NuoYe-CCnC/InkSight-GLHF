@@ -5,6 +5,7 @@ import time
 from datetime import date
 
 from . import automation_schedule as schedule, state_store
+from . import subscription_product as products
 
 
 def effective_member(manual, *, enabled=None, state=None, now=None):
@@ -23,7 +24,11 @@ def effective_member(manual, *, enabled=None, state=None, now=None):
     now = time.time() if now is None else now
     record = state.get('record') or {}
     parts = schedule.date_parts(record.get('display_date', ''))
-    trusted = record.get('source') == 'Apple 官方订阅页' and bool(parts)
+    target = products.family(result.get('plan'))
+    source_product = products.family(record.get('product'))
+    # A previous Plus observation is history, never a Pro billing date.
+    matched = bool(products.product(source_product) and (not result.get('plan') or source_product == target))
+    trusted = record.get('source') == 'Apple 官方订阅页' and bool(parts) and matched and result.get('plan_current', True) is True
     action = record.get('action_word') if trusted else None
     expired = trusted and record.get('displayed_state') == 'expired'
     dtype = ('valid_until' if expired or action in {'到期', 'Expires', 'Expired'} else
@@ -34,7 +39,8 @@ def effective_member(manual, *, enabled=None, state=None, now=None):
         year, month, day = parts
         canonical = (f'{int(year):04d}-' if year else '') + f'{int(month):02d}-{int(day):02d}'
         precision = 'date' if year else 'month_day'
-    read_status = ('blocked' if state.get('blocked') else
+    read_status = ('product_mismatch' if record and not matched else
+                   'blocked' if state.get('blocked') else
                    'failed' if state.get('last_result') == 'failed' else
                    'success' if trusted else 'pending')
     # Stale schedule state does not change the source's renewal/expiry semantics.
@@ -43,7 +49,8 @@ def effective_member(manual, *, enabled=None, state=None, now=None):
     uncertain = bool(not trusted or dtype == 'unknown' or state.get('stale_since') or
                      state.get('retry_pending') or state.get('blocked') or read_status == 'failed' or
                      (anchor_old and not expired))
-    info = dict(schema=1, source='apple_subscription', date_type=dtype,
+    info = dict(schema=1, source='apple_subscription', product=record.get('product') if trusted else None,
+                date_type=dtype,
                 state='expired' if expired else 'renewing' if dtype == 'renewal' else
                 'valid_until' if dtype == 'valid_until' else 'unknown',
                 date=canonical, precision=precision,

@@ -53,7 +53,7 @@ def calendar_anchor(record, observed_at, previous=None):
         return None
     year, month, day = parts
     observed = datetime.fromtimestamp(observed_at, BJ).date()
-    if previous and previous.get('display_date') == raw and previous.get('schedule_anchor'):
+    if previous and previous.get('product') == record.get('product') and previous.get('display_date') == raw and previous.get('schedule_anchor'):
         return previous['schedule_anchor']
     try:
         if year:
@@ -130,7 +130,11 @@ def apple_due(state, now, enabled=True, manual=False):
 
 def accept_apple(state, record, now):
     old = state.get('record') or {}
-    same = old.get('display_date') == record.get('display_date')
+    same = old.get('product') == record.get('product') and old.get('display_date') == record.get('display_date')
+    if old.get('product') != record.get('product'):
+        state['checked_nodes'] = {}
+        if old:
+            state['record_history'] = (state.get('record_history', []) + [dict(old)])[-20:]
     parts=date_parts(record.get('display_date',''))
     record = dict(record, precision='year_month_day' if parts and parts[0] else 'month_day')
     record['schedule_anchor'] = calendar_anchor(record, now, old)

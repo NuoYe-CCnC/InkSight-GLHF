@@ -27,8 +27,9 @@ def test_authoritative_projection_preserves_source_precision_and_manual_plan():
     value=m.effective_member({'plan':'PRO','valid_until_date':'2026-10-28'},enabled=True,state=state(),now=NOW)
     assert value['plan']=='PRO' and value['valid_until_date'] is None
     info=value['subscription']
-    assert info['date']=='11-30' and info['precision']=='month_day'
-    assert '2026' not in info['date'] and 'schedule_anchor' not in info
+    assert info['date'] is None and info['precision']=='unknown'
+    assert info['read_status']=='product_mismatch' and info['needs_confirmation']
+    assert 'schedule_anchor' not in info
     assert m.line(ai())=='PLUS · 续期 11-30'
 
 

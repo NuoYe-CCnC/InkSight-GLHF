@@ -6,6 +6,7 @@ import pytest
 def isolated(tmp_path,monkeypatch):
     monkeypatch.setattr(s,'STATE_FILE',tmp_path/'apple.json')
     monkeypatch.setattr(s,'_config',lambda:{'enabled':True})
+    monkeypatch.setattr(s,'_target',lambda now:'ChatGPT Plus')
     desktop_service.gate.resume()
 
 def result(**overrides):

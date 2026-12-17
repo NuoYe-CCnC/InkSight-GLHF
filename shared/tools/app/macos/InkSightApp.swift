@@ -6,7 +6,7 @@ import ServiceManagement
 import ApplicationServices
 import Network
 
-private let appVersion = "v0.1.0-test.36"
+private let appVersion = "v0.1.0-test.37"
 private let inkBlue = Color.primary
 
 @main
@@ -417,7 +417,7 @@ final class RuntimeManager: ObservableObject {
             guard let self else { return }
             if result?["accepted"] as? Bool != true {
                 let code = result?["reason"] as? String ?? "unavailable"
-                let reason = ["disabled":"请先在配置中启用", "backoff":"正在等待重试时间", "in_progress":"检查正在执行", "paused":"自动服务已暂停", "unavailable":"服务暂不可用"][code] ?? "暂未执行，请看运行详情"
+                let reason = ["disabled":"请先在配置中启用", "backoff":"正在等待重试时间", "in_progress":"检查正在执行", "paused":"自动服务已暂停", "unavailable":"服务暂不可用", "unsupported_plan":"当前套餐没有可核对的 Apple 订阅目标", "workspace_billing":"请在工作区账单页核对商业套餐日期"][code] ?? "暂未执行，请看运行详情"
                 if kind == "apple" { self.appleChecking = false; self.appleCheckStatus = reason }
                 else { self.noticeChecking = false; self.noticeCheckStatus = reason }
             }
@@ -456,7 +456,7 @@ final class RuntimeManager: ObservableObject {
             do { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
             catch { return }
             self.appleChecking = true
-            let reader = AppleSubscriptionReader(root, "B") { [weak self] result in
+            let reader = AppleSubscriptionReader(root, "B", expectedProduct: job["target_product"] as? String) { [weak self] result in
                 guard let self else { return }
                 self.appleReader = nil
                 self.pendingAppleResult = ["job_id": id, "result": result]
